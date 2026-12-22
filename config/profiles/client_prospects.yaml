@@ -188,8 +188,10 @@ null_values: [n/a, na, "-", "--", tbc, tba, unknown, none, "null", "?", not know
 date_columns: [Date of birth, Date of introduction]
 date_output_format: "%Y-%m-%d"
 # Dates where both parts are 12 or less (04/05/2025) are ambiguous. infer: use the order shown by the column's
-# other dates in this upload (at least 3 agreeing, none disagreeing), else flag. dmy / mdy: fixed order.
+# other dates in this upload (at least 3 agreeing, none disagreeing), else the majority or date_default_order,
+# with a warning. Every full date ends up as YYYY-MM-DD. dmy / mdy: fixed order.
 date_order: infer
+date_default_order: dmy          # ambiguous dates with no evidence in their column: day first (UK/EU); a warning asks to check
 dob_columns: [Date of birth]     # two-digit years here are also checked for age (110 at most)
 
 numeric_columns:
@@ -224,7 +226,6 @@ phone:
   columns: [Phone]
   # The country comes from the number's own +prefix, else from this column (no default country)
   region_column: Country
-  prefix: "'"                    # the sample template writes phones as '+44 ... so Excel keeps them as text
 
 booleans:
   columns: [No prior experience, ESG screened universe, Exclude tobacco, Exclude fossil fuels,

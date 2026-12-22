@@ -52,7 +52,8 @@ _PREFIXES: list[tuple[str, Tier]] = [
     ("date to ISO (", "auto"),                 # (two-digit year read as 1972), (day first, order inferred from N dates) ...
     ("standardised ", "auto"),                 # standardised Type
     ("currency taken from ", "auto"),          # currency taken from Est. AUM
-    ("moved from column ", "auto"),            # portal: extra column moved into a template column
+    ("moved from column ", "auto"),
+    ("merged from duplicate row ", "auto"),    # portal: a duplicate group merged into one row            # portal: extra column moved into a template column
 ]
 _SUFFIXES: list[tuple[str, Tier]] = [
     (" to platform key", "auto"),              # Tax bracket to platform key

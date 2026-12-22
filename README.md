@@ -98,13 +98,13 @@ no particular CRM. The engine:
 * combines `First name` / `Middle name` / `Surname` into `Full name`;
 * fixes ALL-CAPS or all-lowercase names (`JOHN SMITH` → `John Smith`, `o'neill` → `O'Neill`);
 * treats `n/a`, `TBC`, `-`, `unknown` as blank;
-* lower-cases emails; puts phones in the sample's `'+44 7700 900123` form, taking the country from the number's
+* lower-cases emails; puts phones in international `+44 7700 900123` form (no leading `'`), taking the country from the number's
   `+` prefix or else the row's Country (no default country: see "How sure the engine is" below);
 * `£1.2m`, `750k`, `2,500,000` → plain numbers, and `$3m` fills a blank Currency with USD (a symbol that
   contradicts the Currency column is flagged, neither is changed);
 * Yes/No/Y/N/1/0 → `true`/`false`; `55%` → `55`; `UK`/`England` → `United Kingdom`; `married` → `Married/Civil Partnership`;
 * infers Type from the name when it is missing (`... Ltd`, `Holdings`, `LLP` → Company);
-* never merges rows: possible duplicates are grouped and flagged (see Duplicates below);
+* never merges rows by itself: possible duplicates are grouped and flagged, and a person merges them or keeps them separate (see Duplicates below);
 * flags a missing name, and leaves a placeholder name ("Unknown", "TBC") blank; it never makes a name up;
 * keeps the client's wording in `Original lead source`, and every column not in the template after the 70 template columns.
 
@@ -114,9 +114,9 @@ split, so ordinary comments stay in Notes. Each label is matched like a header (
 `Occupation: Surgeon` fills Profession (never overwriting a value the file already has); other labels become new
 columns. The matches appear under "Notes field" in Column mapping.
 
-**Duplicates** (`dedupe_mode: flag`) are never merged and no gaps are filled from another row: every row is
-imported as written and possible duplicates get one warning per row with a group id (D1, D2 …), the other
-rows (file and row number) and the reason:
+**Duplicates** (`dedupe_mode: flag`) are never merged automatically and no gaps are filled from another row:
+possible duplicates get one warning per row with a group id (D1, D2 …), the other rows (file and row number)
+and the reason. In the portal each group has **Merge** and **Keep separate** buttons (see "Reviewing an upload"):
 
 | Strength | Reason |
 |---|---|
@@ -141,13 +141,17 @@ What is flagged rather than guessed:
   (checked with `phonenumbers` "possible", not "valid", so test numbers such as 07700 900123 work); two numbers
   in one cell (`/`, `;`, `,`, "or"). Numbers are never joined. `00` becomes `+`, `(0)` after `+44` is dropped,
   Italian numbers keep their 0 (`+39 02 …`), extensions stay as ` ext 12`.
-* **Dates:** only ISO, day/month/year with `/ . -`, named months (any of the four languages) and Excel serial
-  numbers are read. When one reading is impossible (`12/31/2025`, `25/03/2025`) that reading is used. When both
-  are possible (`04/05/2025`) the order comes from `date_order` (`dmy`, `mdy`), or with `infer` (default) from
-  the column's other dates in the upload: at least 3 unambiguous dates agreeing and none disagreeing, otherwise
-  flagged. Two-digit years are used only when exactly one of 19yy / 20yy is possible (not in the future; for date
-  of birth, age 110 at most). A year only, or a month and year, is flagged; no day is invented. There is no
-  fallback date parser and no silent day/month swap.
+* **Dates:** every full date is written as `YYYY-MM-DD`. Read: ISO, day/month/year with `/ . -`, year/month/day
+  with `/ .`, `20251203`, named months (any of the four languages, `3rd December 2025`, `Dec 3, 2025`), Excel
+  serial numbers; a leading weekday and a trailing time are dropped. When one reading is impossible
+  (`12/31/2025`, `25/03/2025`) that reading is used. When both are possible (`04/05/2025`) the order comes from
+  `date_order` (`dmy`, `mdy`), or with `infer` (default) from the column's other dates in the upload: at least 3
+  unambiguous dates agreeing and none disagreeing gives that order with no warning. Otherwise the order most of
+  the column's dates use, or with no evidence `date_default_order` (`dmy`), is used, and a warning ("Ambiguous
+  date read as …") gives the other reading. Two-digit years take the most recent possible year (for a date of
+  birth, someone at least 18 and at most 110), with the same warning when the other century was possible.
+  Still flagged and not changed: a year only or a month and year (no day is invented) and impossible days
+  (`31/02/1990`).
 * **Numbers:** both separators (`1.250,50`), the same separator repeated (`1,250,000`), a decimal part that is not
   3 digits (`12,25`) or a leading 0 (`0.250`) are clear. `1,250` / `1.250` is read only when other cells in the
   column use both separators; otherwise flagged.
@@ -178,6 +182,14 @@ On the job page a person can finish the file without leaving the portal:
   A missing value can be filled for all those rows in one go, or row by row ("Or fill each row separately",
   which names each person; rows left blank stay as they are). Click any row number to jump to that row in the
   preview, with the cell highlighted. The every-row list is still there, folded away.
+* **Possible duplicates:** each group is a card with the rows side by side (cells that differ are highlighted).
+  **Merge** keeps the first row, fills its blank cells from the others and removes the others; where values
+  differ, the first row's value is kept, Notes are joined, and an info note records the other value. **Keep
+  separate** removes the warning, and it stays gone when the checks run again.
+* **Full screen:** the preview has a "Full screen" button (Esc or "Exit full screen" to leave).
+* **Empty uploads:** an empty file, a file with headers only or only blank rows gets a "Nothing to clean"
+  page saying which, with "Upload again". Rows with too many or too few cells and blank rows inside a file are fine.
+* **Approve and import to WealthAI** is greyed out ("Coming soon"); download the cleaned CSV instead.
 * **Edit cells in the preview:** click a cell, type, then "Save changes". The whole file is re-checked with the same
   rules, so a value typed in lower case is still tidied and errors that are fixed disappear. Each edit is logged
   as "edited in portal" in the Changes sheet. Imported uploads can no longer be edited.

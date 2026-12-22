@@ -231,7 +231,27 @@ _NUM_DATE = re.compile(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})")
 _NAMED_DMY = re.compile(r"(\d{1,2})(?:st|nd|rd|th)?[\s\-/.,]+([A-Za-z]{3,9})\.?[\s\-/.,]+(\d{4}|\d{2})")
 _NAMED_MDY = re.compile(r"([A-Za-z]{3,9})\.?[\s\-/.,]+(\d{1,2})(?:st|nd|rd|th)?,?[\s\-/.,]+(\d{4}|\d{2})")
 _YEAR_ONLY = re.compile(r"(1[89]\d\d|20\d\d)")
+_YMD_SLASH = re.compile(r"(\d{4})[/.](\d{1,2})[/.](\d{1,2})")              # 2025/12/03, 2025.12.03
+_COMPACT_DATE = re.compile(r"(19\d\d|20\d\d)(\d\d)(\d\d)")                 # 20251203
+_WEEKDAY = re.compile(r"^(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)[a-z]*\.?,?\s+", re.I)
+_TIME_PART = re.compile(r"(.+?\d)(?:,?\s+|T)\d{1,2}[:.]\d{2}(?:[:.]\d{2}(?:\.\d+)?)?\s*(?:[ap]\.?m\.?)?"
+                        r"\s*(?:Z|UTC|GMT|[+-]\d{2}:?\d{2})?", re.I)
 _MONTH_YEAR = re.compile(r"(\d{1,2})[/.\-](\d{4})|(\d{4})[/.\-](\d{1,2})|([A-Za-z]{3,9})\.?[\s\-/.,]+(\d{4})")
+
+
+DATE_CHECK = "Ambiguous date read as"     # start of every "a date was converted, please check" warning
+
+
+class UploadProblem(ValueError):
+    """The upload has nothing to clean (empty file, headers only, blank rows only). str() is for people."""
+
+
+def _why_empty(data: bytes | None, df: pd.DataFrame) -> str:
+    if data is not None and not data.strip():
+        return "the file is empty"
+    if len(df.columns):
+        return "it has column headers but no data rows"
+    return "it has no data, only blank rows"
 
 
 @dataclass
@@ -242,6 +262,7 @@ class DateRead:
     readings: tuple = ()          # ambiguous: (day-first date, month-first date)
     note: str = ""                # ok: detail for the change log; flag: the reason
     evidence: str | None = None   # "dmy" / "mdy" when this value on its own shows the column's order
+    check: str = ""               # ok, but a choice was made (e.g. two-digit year): raised as a warning
 
 
 def _year_candidates(yy: str, dob: bool, today: date) -> list[int]:
@@ -258,12 +279,20 @@ def read_date(value: str, dob: bool = False, today: date | None = None) -> DateR
     """Read one date cell without guessing.
 
     Accepted: ISO (2025-12-03), day/month/year with / . or -, named months (3 December 2025, Dec 3, 2025),
-    Excel serial numbers. Two-digit years become 19yy or 20yy only when exactly one of them is possible.
+    year/month/day with / or ., 20251203, a leading weekday and a trailing time (both dropped), Excel serial
+    numbers. A two-digit year becomes the most recent possible year (for a date of birth: someone at least 18)
+    and, when the other century was also possible, `check` says so.
     A date such as 04/05/2025, where both parts are 12 or less, is "ambiguous": the caller decides the order
-    (from the profile, or from the column's other dates) or flags it. Nothing else is guessed.
+    (from the profile, or from the column's other dates). Partial dates and impossible days are flagged.
     """
     today = today or date.today()
-    s = value.strip()
+    s = _WEEKDAY.sub("", value.strip()).strip()
+    t = _TIME_PART.fullmatch(s)
+    if t:
+        s = t.group(1).strip()
+    m = _YMD_SLASH.fullmatch(s) or _COMPACT_DATE.fullmatch(s)
+    if m:
+        s = "-".join(m.groups())
     m = _ISO_DATE.fullmatch(s)
     if m:
         try:
@@ -279,13 +308,20 @@ def read_date(value: str, dob: bool = False, today: date | None = None) -> DateR
         if not mm.group(5) or mm.group(5).lower() in _MONTH_NUM:
             return DateRead("flag", note="Partial date (month and year only); a full date is needed, none was invented")
 
+    check = ""
+
     def year_of(yy: str) -> tuple[int | None, str, str]:
+        nonlocal check
         ys = _year_candidates(yy, dob, today)
         if len(ys) == 1:
             return ys[0], ("" if len(yy) == 4 else f"two-digit year '{yy}' read as {ys[0]}"), ""
         if not ys:
             return None, "", f"Two-digit year '{yy}' gives no possible date (it would be in the future or too old)"
-        return None, "", f"Two-digit year '{yy}' could be {ys[0]} or {ys[1]}; please write the full year"
+        adult = [y for y in ys if today.year - y >= 18] if dob else ys
+        y = max(adult or ys)
+        other = min(ys) if y == max(ys) else max(ys)
+        check = f"two-digit year '{yy}' read as {y}; it could also be {other}"
+        return y, f"two-digit year '{yy}' read as {y}", ""
 
     m = _NUM_DATE.fullmatch(s)
     if m:
@@ -304,10 +340,10 @@ def read_date(value: str, dob: bool = False, today: date | None = None) -> DateR
         if dmy is None and mdy is None:
             return DateRead("flag", note="Date not recognised (no such day)")
         if dmy and mdy and dmy != mdy:
-            return DateRead("ambiguous", readings=(dmy, mdy), note=note)
+            return DateRead("ambiguous", readings=(dmy, mdy), note=note, check=check)
         if dmy and mdy:                                                # e.g. 05/05/2025: same either way
-            return DateRead("ok", dmy, note=note)
-        return DateRead("ok", dmy or mdy, note=note, evidence="dmy" if dmy else "mdy")
+            return DateRead("ok", dmy, note=note, check=check)
+        return DateRead("ok", dmy or mdy, note=note, evidence="dmy" if dmy else "mdy", check=check)
 
     for rx, order in ((_NAMED_DMY, "dmy"), (_NAMED_MDY, "mdy")):
         m = rx.fullmatch(s)
@@ -320,7 +356,7 @@ def read_date(value: str, dob: bool = False, today: date | None = None) -> DateR
             if y is None:
                 return DateRead("flag", note=why)
             try:
-                return DateRead("ok", date(y, mo, int(d)), note=note)
+                return DateRead("ok", date(y, mo, int(d)), note=note, check=check)
             except ValueError:
                 return DateRead("flag", note="Date not recognised (no such day)")
     return DateRead("flag", note="Date not recognised")
@@ -607,7 +643,9 @@ class Cleaner:
             path = f if not isinstance(f, tuple) else name
             df = read_table(path, data)
             if df.empty:
-                self._issue(None, None, "warning", f"{name}: file has no data rows")
+                why = _why_empty(data, df)
+                self._empty_files.append(f"{name}: {why}")
+                self._issue(None, None, "warning", f"{name}: skipped, {why}")
                 continue
             hr = df.attrs.get("header_row", 0)
             for pos in df.attrs.get("folded_rows", []):
@@ -768,11 +806,15 @@ class Cleaner:
                     ev = self._date_evidence.setdefault(col, {"dmy": 0, "mdy": 0})
                     ev[rd.evidence] += 1
                 self._set(rec, col, rd.value.strftime(fmt), "date to ISO" + detail)
+                if rd.check:
+                    self._problem(rec, col, "warning", f"{DATE_CHECK} {rd.value:%d %B %Y} ({rd.check}). Please check", v)
             elif rd.status == "ambiguous" and order in ("dmy", "mdy"):
                 d = rd.readings[0 if order == "dmy" else 1]
                 why = "day first" if order == "dmy" else "month first"
                 self._set(rec, col, d.strftime(fmt), f"date to ISO ({why}, from profile"
                           + (f"; {rd.note})" if rd.note else ")"))
+                if rd.check:
+                    self._problem(rec, col, "warning", f"{DATE_CHECK} {d:%d %B %Y} ({rd.check}). Please check", v)
             elif rd.status == "ambiguous":
                 self._date_pending.append((rec, col, v, rd))
             else:
@@ -960,27 +1002,38 @@ class Cleaner:
             self._set(rec, col, fmt_number(n), rule)
 
     def _resolve_dates(self):
-        """Ambiguous dates (04/05/2025) take the order shown by the column's unambiguous dates, but only when
-        at least 3 of them agree and none disagree. Otherwise the cell is left as it is and flagged."""
+        """Every ambiguous date (04/05/2025) is written as YYYY-MM-DD.
+
+        At least 3 unambiguous dates in the column agreeing on the order, and none disagreeing: that order,
+        no warning. Otherwise the order most of the column's dates use, or with no evidence the profile's
+        date_default_order (dmy unless set); the cell is changed and a warning names the other reading."""
         fmt = self.p.get("date_output_format", "%Y-%m-%d")
+        default_dmy = self.p.get("date_default_order", "dmy") != "mdy"
         for rec, col, v, rd in self._date_pending:
             ev = self._date_evidence.get(col, {"dmy": 0, "mdy": 0})
             dmy, mdy = ev["dmy"], ev["mdy"]
             a, b = rd.readings
+            note = f"; {rd.note}" if rd.note else ""
             if (dmy >= 3 and mdy == 0) or (mdy >= 3 and dmy == 0):
                 first = dmy > 0
                 d = a if first else b
-                note = f"; {rd.note}" if rd.note else ""
                 self._set(rec, col, d.strftime(fmt), f"date to ISO ({'day' if first else 'month'} first, "
                                                      f"order inferred from {max(dmy, mdy)} dates{note})")
+                if rd.check:
+                    self._problem(rec, col, "warning", f"{DATE_CHECK} {d:%d %B %Y} ({rd.check}). Please check", v)
                 continue
-            if dmy and mdy:
-                why = f"this column mixes both orders ({dmy} day-first, {mdy} month-first dates)"
+            if dmy != mdy:
+                first = dmy > mdy
+                why = f"most dates in this column put the {'day' if first else 'month'} first ({dmy} day-first, {mdy} month-first)"
             else:
-                why = (f"only {max(dmy, mdy)} date(s) in this column show the order; 3 are needed"
-                       if max(dmy, mdy) else "no date in this column shows whether the day or the month comes first")
-            self._problem(rec, col, "error", f"Date is ambiguous: {a:%d %B %Y} or {b:%d %B %Y}; {why}. "
-                                             "Not changed", v)
+                first = default_dmy
+                why = (f"this column has as many day-first as month-first dates ({dmy} each), so the default was used"
+                       if dmy else "no date in this column shows the order, so the default was used")
+            d, other = (a, b) if first else (b, a)
+            self._set(rec, col, d.strftime(fmt), f"date to ISO ({'day' if first else 'month'} first, assumed{note})")
+            extra = f"; {rd.check}" if rd.check else ""
+            self._problem(rec, col, "warning", f"{DATE_CHECK} {d:%d %B %Y}, {'day' if first else 'month'} first: "
+                                               f"{why}{extra}. It could also be {other:%d %B %Y}. Please check", v)
         self._date_pending = []
 
     def _resolve_numbers(self):
@@ -1133,7 +1186,7 @@ class Cleaner:
                 shown = "; ".join(others[:10]) + (f"; and {len(others) - 10} more" if len(others) > 10 else "")
                 self._problem(r, col, "warning",
                               f"Possible duplicate (group D{gno}, {why}). Other rows: {shown}. "
-                              "Not merged: delete one if they are the same prospect", r.get(col) if col else None)
+                              "Not merged automatically: merge them or keep them separate in the review", r.get(col) if col else None)
         self._flagged_duplicates = len(best)
         return recs
 
@@ -1215,10 +1268,11 @@ class Cleaner:
 
     # -- run everything
     def run(self, files) -> Result:
-        self.issues, self.changes = [], []
+        self.issues, self.changes, self._empty_files = [], [], []
         raw, mappings = self._load(files)
         if raw.empty:
-            return Result(pd.DataFrame(columns=self.template), self.issues, [], mappings, {"rows_in": 0, "rows_out": 0})
+            raise UploadProblem("Nothing to clean. " + "; ".join(self._empty_files or ["no rows were found"])
+                                + ". Upload a file with a header row and at least one row of data.")
 
         self._map_note_keys(raw, mappings)
         extra_cols: list[str] = []

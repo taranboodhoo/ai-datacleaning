@@ -47,15 +47,15 @@ def test_exact_repeat_is_flagged_not_merged(r):
 
 def test_values_cleaned(r):
     j = row(r, "John Smith")
-    # Date introduced: 3/12/2025 could be 3 Dec or 12 Mar, and no date in that column shows the order,
-    # so it is left as written and flagged. Date of birth: 15/06/1985 and 31/12/1990 show day-first.
+    # Date introduced: 3/12/2025 could be 3 Dec or 12 Mar and no date in that column shows the order, so the
+    # default (day first) is used and a warning asks to check. Date of birth: 15/06/1985 and 31/12/1990 show day-first.
     assert (j["Email"], j["Phone"], j["Date of birth"], j["Date of introduction"]) == \
-           ("john.smith@gmail.com", "'+44 7700 900123", "1985-06-15", "3/12/2025")
+           ("john.smith@gmail.com", "+44 7700 900123", "1985-06-15", "2025-12-03")
     assert (j["Type"], j["Est. AUM"], j["Currency"], j["Leadsource"]) == ("Individual", "1200000", "GBP", "Client Referral")
     assert (j["Marital status"], j["Country"], j["Marketing opt-in"]) == ("Married/Civil Partnership", "United Kingdom", "true")
     assert j["Original lead source"] == "Referral from client"
     m = row(r, "Mary Ann O'Neill")
-    assert (m["Phone"], m["Date of birth"], m["Est. AUM"], m["Marketing opt-in"]) == ("'+353 87 123 4567", "1970-02-01", "750000", "false")
+    assert (m["Phone"], m["Date of birth"], m["Est. AUM"], m["Marketing opt-in"]) == ("+353 87 123 4567", "1970-02-01", "750000", "false")
     w = row(r, "Wei Chen")
     assert (w["Est. AUM"], w["Currency"]) == ("3000000", "USD")
     assert row(r, "Acme Holdings Ltd")["Type"] == "Company"
@@ -64,8 +64,9 @@ def test_values_cleaned(r):
 
 def test_only_real_problems_block_import(r):
     errs = {(i.row, i.column) for i in r.issues if i.severity == "error"}
-    ambiguous_dates = {(n, "Date of introduction") for n in (1, 3, 4, 5, 6)}   # row 2 is ISO
-    assert errs == {(4, "Email"), (4, "Leadsource"), (6, "Leadsource")} | ambiguous_dates   # bad email; Website/LinkedIn
+    assert errs == {(4, "Email"), (4, "Leadsource"), (6, "Leadsource")}   # bad email; Website/LinkedIn
+    warned = {i.row for i in r.issues if i.message.startswith("Ambiguous date read as")}
+    assert warned == {1, 3, 4, 5, 6}                                       # converted, with a warning; row 2 is ISO
 
 
 def test_type_inferred_when_missing(tmp_path):
@@ -108,7 +109,7 @@ def test_summary_without_ai_groups_issues_and_hides_personal_values(r, monkeypat
     issues = r.issues_df().astype(object).where(r.issues_df().notna(), None).to_dict("records")
     text, source = summarise(issues, r.stats)
     assert source == "rules"
-    assert "8 error(s) block the import" in text               # 5 ambiguous dates, bad email, 2 lead sources
+    assert "3 error(s) block the import" in text               # bad email, 2 lead sources
     assert "Website" in text and "LinkedIn" in text              # lead-source values are fine to show
     assert "priya.patel@example" not in text                    # email values are never shown
 
@@ -326,6 +327,7 @@ def test_template_example_row_passes_unchanged():
     want = pd.read_csv(tmpl, dtype=str, keep_default_na=False)
     got = res.data.fillna("")
     assert list(got.columns) == list(want.columns)
+    want.at[0, "Phone"] = want.at[0, "Phone"].lstrip("'")      # the template writes '+44; phones are written without the '
     assert {c: got.at[0, c] for c in want.columns} == {c: want.at[0, c] for c in want.columns}
     assert res.issues == []
 
@@ -500,14 +502,14 @@ def _rule(res, row, col):
 
 # ---------------------------------------------------------------- phones
 PHONES = [  # (phone, country, expected cell, country source)
-    ("07700 900123", "UK", "'+44 7700 900123", "Country column"),          # GB
-    ("02 1234 5678", "Italia", "'+39 02 1234 5678", "Country column"),     # Italy keeps the 0
-    ("030 1234567", "Germany", "'+49 30 1234567", "Country column"),       # DE
-    ("020 123 4567", "Netherlands", "'+31 20 123 4567", "Country column"),  # NL
-    ("01 23 45 67 89", "France", "'+33 1 23 45 67 89", "Country column"),  # FR
-    ("+44 (0)20 7946 0958", "", "'+44 20 7946 0958", "prefix"),            # (0) after +44 dropped
-    ("0044 20 7946 0958", "", "'+44 20 7946 0958", "prefix"),              # 00 -> +
-    ("020 7946 0958 ext 12", "UK", "'+44 20 7946 0958 ext 12", "Country column"),
+    ("07700 900123", "UK", "+44 7700 900123", "Country column"),          # GB
+    ("02 1234 5678", "Italia", "+39 02 1234 5678", "Country column"),     # Italy keeps the 0
+    ("030 1234567", "Germany", "+49 30 1234567", "Country column"),       # DE
+    ("020 123 4567", "Netherlands", "+31 20 123 4567", "Country column"),  # NL
+    ("01 23 45 67 89", "France", "+33 1 23 45 67 89", "Country column"),  # FR
+    ("+44 (0)20 7946 0958", "", "+44 20 7946 0958", "prefix"),            # (0) after +44 dropped
+    ("0044 20 7946 0958", "", "+44 20 7946 0958", "prefix"),              # 00 -> +
+    ("020 7946 0958 ext 12", "UK", "+44 20 7946 0958 ext 12", "Country column"),
 ]
 
 
@@ -539,34 +541,55 @@ def test_ambiguous_dates_take_the_order_the_column_shows(tmp_path):
     assert "order inferred from 3 dates" in _rule(res, 4, "Date of introduction")
 
 
-def test_ambiguous_dates_without_evidence_are_flagged(tmp_path):
+def test_ambiguous_dates_without_evidence_use_day_first_and_warn(tmp_path):
     res = clean_files([_csv(tmp_path, ["Name", "Date introduced"], [["A One", "04/05/2025"], ["B Two", "06/07/2025"]])])
-    assert list(res.data["Date of introduction"]) == ["04/05/2025", "06/07/2025"]       # left as written
+    assert list(res.data["Date of introduction"]) == ["2025-05-04", "2025-07-06"]       # always YYYY-MM-DD
     msg = _issues(res, 1, "Date of introduction")[0]
-    assert msg.severity == "error" and "04 May 2025 or 05 April 2025" in msg.message and "no date" in msg.message
+    assert msg.severity == "warning" and "04 May 2025, day first" in msg.message
+    assert "could also be 05 April 2025" in msg.message and "no date" in msg.message
+    assert res.can_import
 
 
-def test_ambiguous_dates_with_mixed_evidence_are_flagged(tmp_path):
+def test_ambiguous_dates_follow_profile_default_order(tmp_path):
+    from ingest.pipeline import Cleaner, load_profile
+    p = load_profile("client_prospects")
+    p["date_default_order"] = "mdy"
+    res = Cleaner(p).run([_csv(tmp_path, ["Name", "Date introduced"], [["A One", "04/05/2025"]])])
+    assert res.data.at[0, "Date of introduction"] == "2025-04-05"
+
+
+@pytest.mark.parametrize("value, want", [
+    ("2025/12/03", "2025-12-03"), ("20251203", "2025-12-03"), ("Tuesday, 3 December 2025", "2025-12-03"),
+    ("03/12/2025 14:30", "2025-12-03"), ("2025-12-03T09:00:00Z", "2025-12-03"), ("Dec 3, 2025 10:15 am", "2025-12-03"),
+    ("3rd December 2025", "2025-12-03"), ("3-Dec-25", "2025-12-03"),
+])
+def test_other_date_formats_become_iso(tmp_path, value, want):
+    res = clean_files([_csv(tmp_path, ["Name", "Date introduced"], [["A One", "25/12/2025"], ["B Two", value]])])
+    assert res.data.at[1, "Date of introduction"] == want
+
+
+def test_ambiguous_dates_with_mixed_evidence_follow_the_majority(tmp_path):
     rows = [["A One", "13/01/2025"], ["B Two", "14/02/2025"], ["C Three", "25/03/2025"],
             ["D Four", "12/31/2025"], ["E Five", "04/05/2025"]]
     res = clean_files([_csv(tmp_path, ["Name", "Date introduced"], rows)])
     assert res.data.at[3, "Date of introduction"] == "2025-12-31"     # 12/31: only month-first is possible
-    assert res.data.at[4, "Date of introduction"] == "04/05/2025"     # 3 day-first vs 1 month-first: flagged
-    assert "mixes both orders" in _issues(res, 5, "Date of introduction")[0].message
+    assert res.data.at[4, "Date of introduction"] == "2025-05-04"     # 3 day-first vs 1 month-first: majority
+    assert "most dates in this column put the day first" in _issues(res, 5, "Date of introduction")[0].message
 
 
 def test_impossible_partial_and_two_digit_year_dates(tmp_path):
     rows = [["A One", "31/02/1990", "2025-01-01"],     # no 31 February
             ["B Two", "05/05/72", "2025-01-01"],       # 1972 (2072 is in the future)
-            ["C Three", "05/05/05", "05/05/20"],       # DOB: 2005 (1905 would be 120 years old); intro: 1920 or 2020
+            ["C Three", "05/05/05", "05/05/20"],       # DOB: 2005 (1905 would be 120 years old); intro: 2020 (or 1920)
             ["D Four", "1985", "45991"]]               # year only; Excel serial number
     res = clean_files([_csv(tmp_path, ["Name", "DOB", "Date introduced"], rows)])
     d = res.data
     assert d.at[0, "Date of birth"] == "31/02/1990" and "no such day" in _issues(res, 1, "Date of birth")[0].message
     assert d.at[1, "Date of birth"] == "1972-05-05" and "read as 1972" in _rule(res, 2, "Date of birth")
     assert d.at[2, "Date of birth"] == "2005-05-05"
-    assert d.at[2, "Date of introduction"] == "05/05/20"
-    assert "1920 or 2020" in _issues(res, 3, "Date of introduction")[0].message
+    assert d.at[2, "Date of introduction"] == "2020-05-05"
+    msg = _issues(res, 3, "Date of introduction")[0]
+    assert msg.severity == "warning" and "could also be 1920" in msg.message
     assert d.at[3, "Date of birth"] == "1985" and "year only" in _issues(res, 4, "Date of birth")[0].message
     assert d.at[3, "Date of introduction"] == "2025-11-30"
 
@@ -650,8 +673,10 @@ def test_every_change_has_a_tier_and_flagged_cells_are_not_changes(r, tmp_path):
     assert tier_for("standardised Type") == "auto"
     blank = clean_files([_csv(tmp_path, ["Name", "AUM", "Profession"], [["A One", "0", "TBC"]])])
     assert {(c.column, c.tier) for c in blank.changes} >= {("Est. AUM", "blank"), ("Profession", "blank")}
-    flagged = {(i.row, i.column) for i in r.issues if i.severity == "error" and "ambiguous" in i.message}
-    assert flagged and not flagged & {(c.row, c.column) for c in r.changes}
+    bad = clean_files([_csv(tmp_path, ["Name", "Phone", "DOB"], [["A One", "0123", "1985"]])])   # can't place; year only
+    flagged = {(i.row, i.column) for i in bad.issues}
+    assert {(1, "Phone"), (1, "Date of birth")} <= flagged
+    assert not flagged & {(c.row, c.column) for c in bad.changes}
     paths = write_outputs(r, tmp_path / "out")
     assert "tier" in pd.read_excel(paths["review_xlsx"], sheet_name="Changes").columns
     assert {c["tier"] for c in json.loads(paths["report_json"].read_text())["changes"]} <= {"auto", "blank"}

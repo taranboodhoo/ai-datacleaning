@@ -20,6 +20,8 @@ from pathlib import Path
 import pandas as pd
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exception_handlers import http_exception_handler
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
@@ -28,7 +30,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app import env as _env  # noqa: E402
 _env.load()                  # reads .env and makes sure the AI is on, before anything else is set up
 from ingest import clean_files, list_profiles, llm, load_profile, write_outputs  # noqa: E402
-from ingest.review import apply_edits, save_learned  # noqa: E402
+from ingest.pipeline import UploadProblem  # noqa: E402
+from ingest.review import apply_edits, duplicate_groups, keep_separate, save_learned  # noqa: E402
 from ingest.dictionary import FIELDS as DICT_FIELDS, build as build_dictionary  # noqa: E402
 from ingest.summary import summarise  # noqa: E402
 
@@ -152,6 +155,18 @@ METHOD_LABEL = {
 }
 
 # ------------------------------------------------------------------ routes
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc: StarletteHTTPException):
+    """Browser form posts get a page with the message and a way back; API calls and fetch() get JSON."""
+    if (exc.status_code in (401, 404) or request.url.path.startswith("/api/")
+            or "text/html" not in request.headers.get("accept", "")):
+        return await http_exception_handler(request, exc)
+    resp = page("Something needs fixing", f"""{head("Something needs fixing", actions='<a class="btn" href="/">Back to upload</a>')}
+<div class="card" role="alert"><p style="margin:0"><b>{e(str(exc.detail))}</b></p></div>""")
+    resp.status_code = exc.status_code
+    return resp
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(user=Depends(auth)):
     profiles = "".join(
@@ -231,11 +246,19 @@ def _process(d: Path, saved: list, profile: str):
     try:
         result = clean_files(saved, profile)
         write_outputs(result, d / "out", "prospects")
+    except UploadProblem as exc:    # empty file, headers only, blank rows only: say exactly that
+        shutil.rmtree(d / "out", ignore_errors=True)
+        m.update(status="failed", error=str(exc), error_title="Nothing to clean")
+        _save_meta(d, m)
+        return
     except Exception as exc:    # a file we could not read gives a message, not a server error
         shutil.rmtree(d / "out", ignore_errors=True)
         print(f"[upload] could not process {m['files']}: {type(exc).__name__}: {exc}")
-        m.update(status="failed", error=f"Could not read these files. Check they are valid CSV or Excel exports "
-                                        f"({type(exc).__name__}).")
+        kind = type(exc).__name__
+        why = ("an Excel file is damaged, password-protected or not really an Excel file" if kind in ("BadZipFile", "XLRDError")
+               else "a file is not a CSV or Excel table the engine can read")
+        m.update(status="failed", error=f"Could not read these files: {why}. Open it in Excel, save it again as "
+                                        f"CSV or .xlsx and upload it again ({kind}).")
         _save_meta(d, m)
         return
     finally:
@@ -253,14 +276,19 @@ def job(job_id: str, user=Depends(auth)):
 {head(e(m['client']), badge='<span class="pill grey">Cleaning…</span>')}
 <div class="loading"><div class="spinner" role="status" aria-label="Cleaning"></div>
 <div><b style="font-size:17px">Cleaning…</b><div class="muted" style="margin-top:4px">Reading and cleaning {len(m['files'])} file(s). This page refreshes by itself.</div></div></div>""").body)
+    if m["status"] != "failed" and not (d / "out" / "prospects_report.json").exists():
+        m.update(status="failed", error="The cleaned files for this upload are missing. Please upload it again.")
     if m["status"] == "failed":
-        return page(f"{m['client']} upload", f"""{head(e(m['client']), actions='<a class="btn ghost" href="/">New upload</a>',
-            badge='<span class="pill red">Could not read files</span>')}
-<div class="card"><p style="margin:0 0 8px">{e(m.get('error', ''))}</p>
-<p class="muted" style="margin:0">Files: <span class="mono">{e(', '.join(m['files']))}</span></p></div>""")
+        return page(f"{m['client']} upload", f"""{head(e(m['client']), actions='<a class="btn" href="/">Upload again</a>',
+            badge=f'<span class="pill red">{e(m.get("error_title", "Could not read files"))}</span>')}
+<div class="card" role="alert"><p style="margin:0 0 8px"><b>{e(m.get('error', ''))}</b></p>
+<p class="muted" style="margin:0 0 4px">Files: <span class="mono">{e(', '.join(m['files']))}</span></p>
+<p class="muted" style="margin:0">Fix the file and upload it again. Rows with extra or missing cells and blank rows
+are fine; the file needs a header row and at least one row of data.</p></div>""")
     rep = json.loads((d / "out" / "prospects_report.json").read_text())
     data = pd.read_csv(d / "out" / "prospects_cleaned.csv", dtype=str, keep_default_na=False)
-    s = m["stats"]
+    s = {"rows_in": 0, "rows_out": 0, "cells_changed": 0, "errors": 0, "warnings": 0, "extra_columns": 0,
+         "template_columns": len(data.columns), **m["stats"]}
     label, colour = STATUS.get(m["status"], (m["status"], "grey"))
 
     cards = "".join(f'<div class="stat {cls}"><div>{k}</div><b>{v}</b></div>' for k, v, cls in [
@@ -295,6 +323,40 @@ def job(job_id: str, user=Depends(auth)):
 
     def row_link(n: int, col: str) -> str:
         return f'<a class="rowlink" onclick="goRow({n},{e(json.dumps(col))})">{n}</a>'
+
+    # Possible duplicates: one card per group, with Merge and Keep separate
+    dups = duplicate_groups(rep["issues"])
+    show_cols = [c for c in ("Full name", "Email", "Phone", "Date of birth", "Company name", "Postcode")
+                 if c in data.columns]
+    dup_html = ""
+    for gid, g in dups.items():
+        rws = [n for n in g["rows"] if 1 <= n <= len(data)]
+        cols_g = [c for c in show_cols if any(data.iloc[n - 1][c] for n in rws)]
+        trs = ""
+        for n in rws:
+            r = data.iloc[n - 1]
+            tds = "".join(f'<td class="{"diff" if len({str(data.iloc[k - 1][c]).casefold() for k in rws}) > 1 else ""}">'
+                          f'{e(r[c])}</td>' for c in cols_g)
+            trs += f"<tr><td>{row_link(n, cols_g[0] if cols_g else '')}</td>{tds}</tr>"
+        strength = g["why"].split(":")[0]
+        acts = ""
+        if editable and len(rws) > 1:
+            hidden = (f'<input type="hidden" name="group" value="{e(gid)}">'
+                      f'<input type="hidden" name="rows" value="{",".join(map(str, rws))}">')
+            acts = (f'<div class="acts"><form method="post" action="/jobs/{job_id}/duplicates">{hidden}'
+                    f'<input type="hidden" name="action" value="merge"><button class="small">Merge into row {rws[0]}</button></form>'
+                    f'<form method="post" action="/jobs/{job_id}/duplicates">{hidden}'
+                    f'<input type="hidden" name="action" value="keep"><button class="btn ghost small">Keep separate</button></form></div>')
+        dup_html += (f'<div class="card dup"><div class="dhead"><b>{e(gid)}</b>'
+                     f'<span class="pill {"red" if strength == "strong" else "amber" if strength == "medium" else "grey"}">{e(g["why"])}</span>'
+                     f'<span class="muted" style="font-size:13px">{len(rws)} rows</span>{acts}</div>'
+                     f'<div class="scroll"><table><tr><th>Row</th>{"".join(f"<th>{e(c)}</th>" for c in cols_g)}</tr>{trs}</table></div></div>')
+    if dup_html:
+        dup_html = (f'<details class="collapse" open><summary><h2>Possible duplicates ({len(dups)} group{"s" if len(dups) != 1 else ""})</h2></summary>'
+                    '<p class="muted" style="margin-top:0">These rows may be the same prospect. Nothing has been merged. '
+                    '<b>Merge</b> keeps the first row, fills its blank cells from the others and removes the others '
+                    '(where values differ, the first row\'s value is kept and the other is noted). <b>Keep separate</b> '
+                    'removes the warning. Highlighted cells differ between the rows.</p>' + dup_html + '</details>')
 
     # Things to check, grouped: one line per kind of problem, with the rows it affects
     groups: dict[tuple, dict] = {}
@@ -423,7 +485,7 @@ Remembered matches are used by rule for every future upload (no AI, no review). 
 values into the chosen column in this upload too.</span></div></form>"""
 
     can_import = m["status"] == "needs_review"
-    ai_note = ("Short plain-English summary of the issues. Personal details are never sent." if llm.enabled()
+    ai_note = ("Short plain-English summary of the issues. Client data are never sent." if llm.enabled()
                else "AI is not switched on, so this gives a rule-based summary.")
     import_note = m.get("import_message", "")
     return page(f"{m['client']} upload", f"""
@@ -431,7 +493,7 @@ values into the chosen column in this upload too.</span></div></form>"""
  <a class="btn ghost" href="/jobs/{job_id}/files/import_csv">Download cleaned CSV</a>
  <a class="btn ghost" href="/jobs/{job_id}/files/review_xlsx">Download review workbook</a>
  <a class="btn ghost" href="/">New upload</a>
- <form method="post" action="/jobs/{job_id}/approve"><button {'disabled' if not can_import else ''}>Approve and import to WealthAI</button></form>""")}
+ <button disabled title="Coming soon">Approve and import to WealthAI<span class="soon">Coming soon</span></button>""")}
 <ul class="files">{''.join(f'<li>{e(n)}</li>' for n in m['files'])}
 <li class="chosen"><span><b>Client:</b> {e(m['client'])}</span><span><b>Data type:</b> {e(PROFILE_LABEL.get(m['profile'], m['profile']))}</span>
 <span><b>Uploaded:</b> {e(m['created'][:16].replace('T', ' '))}</span></li></ul>
@@ -439,6 +501,7 @@ values into the chosen column in this upload too.</span></div></form>"""
 {f'<p class="muted" style="margin-top:16px">{e(import_note)}</p>' if import_note else ''}
 {'' if can_import or m['status'] != 'blocked' else '<p class="pill red" style="margin-top:12px">Fix the errors below in your file and upload it again.</p>'}
 
+{dup_html}
 <h2>Things to check ({len(groups)} kinds, {len(rep['issues'])} in total)</h2>
 {f'<p class="pill green">{e(m["review_message"])}</p>' if m.get("review_message") else ''}
 <div class="row" style="margin-bottom:10px">
@@ -459,13 +522,16 @@ values into the chosen column in this upload too.</span></div></form>"""
 <p class="legend"><span><span class="pill green">cleaned</span> changed by a rule</span><span><span class="pill amber">check</span> warning</span>
 <span><span class="pill red">fix</span> error</span><span><span class="pill purple">extra</span> column kept beyond the template</span>
 </p>
+<div id="pvwrap">
 <div class="row" style="margin-bottom:8px"><span class="muted">{e(preview_note)}</span>
  <label style="margin:0;font-weight:400;font-size:13px"><input type="checkbox" id="hideempty" onchange="toggleEmpty(this.checked)">
- Hide the {len(empty)} empty columns</label></div>
+ Hide the {len(empty)} empty columns</label>
+ <button id="fsbtn" class="btn ghost small" style="margin-left:auto" onclick="fullScreen()">Full screen</button></div>
 {'<p class="muted" style="font-size:13px;margin:0 0 6px">Click any cell to correct it, then save. The checks run again on the saved file.</p>' if editable else ''}
 <div class="row" id="savebar" style="display:none;margin-bottom:8px"><button onclick="saveEdits()">Save <span id="nedits">0</span> change(s)</button>
 <button class="btn ghost" onclick="location.reload()">Discard</button></div>
 <div class="scroll" id="pvbox" style="max-height:640px"><table class="preview"><tr><th>#</th>{head_cells}</tr>{body}</table></div>
+</div>
 
 <h2>Column mapping</h2>{mapping_html}
 <script>const COLS={json.dumps(cols)};const EDITS={{}};
@@ -487,6 +553,11 @@ function goRow(n,col){{const tr=document.querySelector('.preview tr[data-r="'+n+
  const i=COLS.indexOf(col);if(i>=0){{const td=tr.cells[i+1];td.classList.add('hlcell');
   if(td.style.display==='none'){{document.getElementById('hideempty').checked=false;toggleEmpty(false)}}
   box.scrollLeft=Math.max(0,td.offsetLeft-box.clientWidth/3)}}}}
+function fullScreen(){{const w=document.getElementById('pvwrap');
+ if(document.fullscreenElement||document.webkitFullscreenElement){{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}}
+ else{{(w.requestFullscreen||w.webkitRequestFullscreen).call(w)}}}}
+['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,()=>{{
+ document.getElementById('fsbtn').textContent=(document.fullscreenElement||document.webkitFullscreenElement)?'Exit full screen':'Full screen'}}));
 function toggleEmpty(h){{document.querySelectorAll('.preview .empty').forEach(c=>c.style.display=h?'none':'')}}
 function f(s,b){{document.querySelectorAll('.filters button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
 document.querySelectorAll('tr[data-sev]').forEach(r=>r.style.display=(s==='all'||r.dataset.sev===s)?'':'none')}}
@@ -608,6 +679,28 @@ async def fill_each(job_id: str, request: Request, user=Depends(auth)):
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
 
+@app.post("/jobs/{job_id}/duplicates")
+def duplicates(job_id: str, rows: str = Form(...), action: str = Form(...), group: str = Form(""),
+               user=Depends(auth)):
+    """One possible-duplicate group: merge its rows into the first, or keep them as separate prospects."""
+    d, m = _editable_job(job_id)
+    nums = sorted({int(x) for x in rows.split(",") if x.strip().isdigit()})
+    if len(nums) < 2 or action not in ("merge", "keep"):
+        raise HTTPException(400, "Choose a duplicate group to merge or keep separate")
+    label = f"Group {group} " if group else ""
+    if action == "merge":
+        result = apply_edits(d / "out", m["profile"], merge=nums)
+        differed = getattr(result, "merge_differed", [])
+        msg = (f"{label}merged rows {', '.join(map(str, nums))} into row {nums[0]}"
+               + (f"; kept row {nums[0]}'s value where they differed ({', '.join(differed)})" if differed else "")
+               + ". Row numbers below have moved up; checks run again.")
+    else:
+        result = keep_separate(d / "out", m["profile"], nums)
+        msg = f"{label}kept separate (rows {', '.join(map(str, nums))}); checks run again."
+    _after_review(d, m, result, msg[0].upper() + msg[1:])
+    return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
 @app.post("/jobs/{job_id}/learn")
 async def learn(job_id: str, request: Request, user=Depends(auth)):
     """Remember confirmed matches for future uploads; move extra columns in this upload."""
@@ -645,7 +738,10 @@ async def api_clean(profile: str = Form("client_prospects"), files: list[UploadF
                     user=Depends(auth)):
     """For integrations: send files, get the cleaned rows and issues back as JSON."""
     saved = [(Path(f.filename or "file").name, await f.read()) for f in files]
-    r = await run_in_threadpool(clean_files, saved, profile)     # keep the server responsive meanwhile
+    try:
+        r = await run_in_threadpool(clean_files, saved, profile)     # keep the server responsive meanwhile
+    except UploadProblem as exc:
+        raise HTTPException(400, str(exc))
     return JSONResponse({
         "can_import": r.can_import, "stats": r.stats,
         "issues": r.issues_df().astype(object).where(r.issues_df().notna(), None).to_dict("records"),

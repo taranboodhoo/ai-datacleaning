@@ -31,9 +31,10 @@ SENSITIVE = {"Full name", "Email", "Phone", "Preferred address", "Postcode", "Da
 def _type_and_rule(col: str, p: dict) -> tuple[str, str]:
     if col in p.get("date_columns", []):
         order = {"dmy": "read day first", "mdy": "read month first"}.get(
-            p.get("date_order", "infer"), "read in the order the column's other dates show (at least 3), else flagged")
-        return "Date", (f"YYYY-MM-DD. Dates such as 04/05/2025 are {order}; partial dates (year only, month and "
-                        "year) and unclear two-digit years are flagged, never guessed")
+            p.get("date_order", "infer"),
+            "read in the order the column's other dates show, else day first, with a warning to check")
+        return "Date", (f"YYYY-MM-DD. Any full date is converted. Dates such as 04/05/2025 are {order}; partial "
+                        "dates (year only, month and year) and impossible days are flagged, never guessed")
     if col in p["booleans"]["columns"]:
         return "Yes/No", "true or false (yes, y, 1, opted in … are converted)"
     if col in p["percent_columns"]:

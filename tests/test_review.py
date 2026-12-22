@@ -112,22 +112,23 @@ def test_editing_a_cell_fixes_the_error_and_unblocks_import(jobs, tmp_path):
     c = TestClient(portal.app)
     job = _upload(c, messy_file(tmp_path))
     jid = job.split("/")[-1]
-    assert json.loads((jobs / jid / "meta.json").read_text())["status"] == "blocked"      # 8 errors
+    assert json.loads((jobs / jid / "meta.json").read_text())["status"] == "blocked"      # 3 errors
     edits = [{"row": 4, "column": "Email", "value": "priya.patel@example.com"},
              {"row": 4, "column": "Leadsource", "value": "Word of mouth"},
-             {"row": 6, "column": "Leadsource", "value": "intermediary"}]          # lower case: cleaned by the rules
-    # the ambiguous introduction dates, written out by a person (one in a day-first style the rules read)
-    edits += [{"row": n, "column": "Date of introduction", "value": v}
-              for n, v in [(1, "2025-12-03"), (3, "2025-11-04"), (4, "2025-11-05"), (5, "3 December 2025"),
-                           (6, "2025-11-10")]]
+             {"row": 6, "column": "Leadsource", "value": "intermediary"},          # lower case: cleaned by the rules
+             {"row": 5, "column": "Date of introduction", "value": "3 December 2025"}]   # tidied by the re-check
     assert c.post(job + "/edit", json={"edits": edits}).json()["status"] == "needs_review"
     out = pd.read_csv(jobs / jid / "out" / "prospects_cleaned.csv", dtype=str)
     assert out.at[3, "Email"] == "priya.patel@example.com" and out.at[5, "Leadsource"] == "Intermediary"
-    assert out.at[4, "Date of introduction"] == "2025-12-03"                         # tidied by the re-check
+    assert out.at[4, "Date of introduction"] == "2025-12-03"
     changes = pd.read_excel(jobs / jid / "out" / "prospects_review.xlsx", sheet_name="Changes", dtype=str)
-    assert (changes["rule"] == "edited in portal").sum() == 8
+    assert (changes["rule"] == "edited in portal").sum() == 4
     assert set(changes["tier"]) <= {"auto", "blank"}
-    assert "Saved 8 change(s)" in c.get(job).text
+    text = c.get(job).text
+    assert "Saved 4 change(s)" in text
+    # "please check this date" warnings survive the re-check, except for the date that was edited
+    rep = json.loads((jobs / jid / "out" / "prospects_report.json").read_text())
+    assert {i["row"] for i in rep["issues"] if i["message"].startswith("Ambiguous date read as")} == {1, 3, 4, 6}
     assert c.post(job + "/approve", follow_redirects=True).status_code == 200
 
 
@@ -186,3 +187,81 @@ def test_summary_box_has_a_copy_button(jobs, tmp_path):
     c = TestClient(portal.app)
     page = c.get(_upload(c, messy_file(tmp_path))).text
     assert 'id="copybtn"' in page and "function copySummary" in page
+
+
+# ------------------------------------------------------------------ empty files give a message, not a server error
+@pytest.mark.parametrize("name, data, why", [
+    ("empty.csv", b"", "the file is empty"),
+    ("headers.csv", b"First name,Last name,Email\n", "column headers but no data rows"),
+    ("blank.csv", b"\n\n,,\n\n", "only blank rows"),
+])
+def test_empty_uploads_explain_what_is_wrong(jobs, name, data, why):
+    c = TestClient(portal.app)
+    r = c.post("/upload", data={"client": "Test", "profile": "client_prospects"}, files=[("files", (name, data))])
+    assert r.status_code == 200 and "Nothing to clean" in r.text and why in r.text and "Upload again" in r.text
+    api = c.post("/api/clean", data={"profile": "client_prospects"}, files=[("files", (name, data))])
+    assert api.status_code == 400 and why in api.json()["detail"]
+
+
+def test_ragged_and_blank_rows_still_clean(jobs):
+    c = TestClient(portal.app)
+    data = b"Name,Email\n\nAna Ng,a@x.com,extra cell\nBo Li\n,,\n"
+    r = c.post("/upload", data={"client": "Test", "profile": "client_prospects"}, files=[("files", ("r.csv", data))])
+    assert r.status_code == 200 and "Ana Ng" in r.text and "Bo Li" in r.text
+
+
+def test_bad_file_type_shows_a_page(jobs):
+    c = TestClient(portal.app)
+    r = c.post("/upload", data={"client": "X", "profile": "client_prospects"}, files=[("files", ("x.exe", b"MZ"))],
+               headers={"accept": "text/html"})
+    assert r.status_code == 400 and "only CSV or Excel" in r.text and "Back to upload" in r.text
+
+
+# ------------------------------------------------------------------ duplicates: merge or keep separate
+DUPS = ("Name,Email,Phone,Country,Source\n"
+        "Ana Ng,ana@x.com,,UK,Referral\n"
+        "Bo Li,bo@x.com,,UK,Referral\n"
+        "Ana Ng,ana@x.com,07700 900123,UK,Referral\n"
+        "Cy Do,cy@x.com,,UK,Referral\n"
+        "Cy Do,cy2@x.com,,UK,Referral\n")
+
+
+def test_merge_duplicates_fills_blanks_and_removes_rows(jobs, tmp_path):
+    f = tmp_path / "d.csv"
+    f.write_text(DUPS)
+    c = TestClient(portal.app)
+    job = _upload(c, f)
+    page = c.get(job).text
+    assert "Possible duplicates (2 groups)" in page and "Merge into row 1" in page
+    assert '<details class="collapse" open>' in page and "Keep separate" in page
+    r = c.post(job + "/duplicates", data={"group": "D1", "rows": "1,3", "action": "merge"}, follow_redirects=True)
+    assert "Group D1 merged rows 1, 3 into row 1" in r.text
+    out = pd.read_csv(jobs / job.split("/")[-1] / "out" / "prospects_cleaned.csv", dtype=str)
+    assert list(out["Full name"]) == ["Ana Ng", "Bo Li", "Cy Do", "Cy Do"]
+    assert out.at[0, "Phone"] == "+44 7700 900123"                         # filled from the merged row
+    assert "Possible duplicates (1 group)" in r.text and "Merge into row 3" in r.text   # Cy Do moved up
+
+
+def test_keep_separate_removes_the_warning_for_good(jobs, tmp_path):
+    f = tmp_path / "d.csv"
+    f.write_text(DUPS)
+    c = TestClient(portal.app)
+    job = _upload(c, f)
+    r = c.post(job + "/duplicates", data={"group": "D2", "rows": "4,5", "action": "keep"}, follow_redirects=True)
+    assert "kept separate" in r.text and "Possible duplicates (1 group)" in r.text
+    c.post(job + "/edit", json={"edits": [{"row": 2, "column": "Phone", "value": "07700 900456"}]})   # checks run again
+    rep = json.loads((jobs / job.split("/")[-1] / "out" / "prospects_report.json").read_text())
+    dup_rows = {i["row"] for i in rep["issues"] if "Possible duplicate" in i["message"]}
+    assert dup_rows == {1, 3}
+    assert rep["stats"]["possible_duplicates"] == 2
+
+
+# ------------------------------------------------------------------ page details
+def test_job_page_approve_is_coming_soon_and_preview_has_full_screen(jobs, tmp_path):
+    f = tmp_path / "ok.csv"
+    f.write_text("Name,Source\nAnn Lee,Referral\n")
+    c = TestClient(portal.app)
+    page = c.get(_upload(c, f)).text
+    assert '<button disabled title="Coming soon">Approve and import to WealthAI' in page
+    assert 'onclick="fullScreen()"' in page
+    assert "Client data are never sent" in page or "rule-based summary" in page

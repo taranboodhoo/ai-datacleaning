@@ -31,7 +31,7 @@ def test_two_files_cleaned_into_one(result):
     acme = result.data[result.data["Full name"] == "Acme Family Holdings Ltd"].iloc[0]
     assert (acme["Type"], acme["Leadsource"], acme["Date of introduction"]) == ("Company", "External Event", "2026-08-01")
     hana = result.data[result.data["Full name"] == "Hana Novakova"].iloc[0]
-    assert (hana["Phone"], hana["Country"], hana["Leadsource"]) == ("'+44 7700 900123", "United Kingdom", "Client Referral")
+    assert (hana["Phone"], hana["Country"], hana["Leadsource"]) == ("+44 7700 900123", "United Kingdom", "Client Referral")
 
 
 def test_same_person_in_two_files_is_flagged_not_merged(result):
@@ -91,3 +91,17 @@ def test_unknown_columns_are_kept_as_extras(tmp_path):
     r = clean_files([f])
     assert r.data.at[0, "Full name"] == "A Person"            # alias mapping
     assert r.data.at[0, "Favourite sport"] == "Golf"          # extra info preserved
+
+
+import pytest
+
+
+@pytest.mark.parametrize("encode", [
+    lambda t: t.encode("utf-16"), lambda t: t.encode("utf-16-le"), lambda t: t.encode("utf-16-be"),
+    lambda t: t.replace("\n", "\r").encode(), lambda t: t.replace("\n", "\r\n").encode("cp1252"),
+])
+def test_text_encodings_and_line_endings(encode):
+    from ingest import clean_files
+    text = "Name,Email,Source\nAna Ng,a@x.com,Referral\nZoë Brûlé,z@x.com,Referral\n"
+    r = clean_files([("f.csv", encode(text))])
+    assert list(r.data["Full name"]) == ["Ana Ng", "Zoë Brûlé"]

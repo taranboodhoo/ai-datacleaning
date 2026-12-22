@@ -1,7 +1,7 @@
 """Read uploaded files whatever their extension says.
 
-Clients often send Excel workbooks renamed to .csv (this happens a lot,
-so the format is detected from the file's bytes.
+Clients often send Excel workbooks renamed to .csv (this happens a lot), so the format is detected from the
+file's bytes. Text files may be UTF-8, UTF-16 (Excel's "Unicode text"), Windows-1252, and use any line ending.
 """
 from __future__ import annotations
 
@@ -24,6 +24,20 @@ def sniff_format(data: bytes) -> str:
 
 
 def _decode(data: bytes) -> str:
+    text = _decode_bytes(data)
+    return text.replace("\r\n", "\n").replace("\r", "\n")      # Windows and old Mac line endings
+
+
+def _decode_bytes(data: bytes) -> str:
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16")
+    head = data[:2000]
+    if head and head.count(b"\x00") > len(head) // 4:                 # UTF-16 without a byte-order mark
+        even, odd = head[0::2].count(0), head[1::2].count(0)
+        try:
+            return data.decode("utf-16-le" if odd > even else "utf-16-be")
+        except UnicodeDecodeError:
+            pass
     for enc in ("utf-8-sig", "cp1252", "latin-1"):
         try:
             return data.decode(enc)
