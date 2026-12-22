@@ -1,0 +1,150 @@
+# French. Merged into any profile that lists `fr` under `languages:`.
+# Note: in French "Nom" is the SURNAME and "Prénom" the first name.
+column_aliases:
+  Nom complet: Full name
+  Nom et prénom: Full name
+  Prénom et nom: Full name
+  Client: Full name
+  Raison sociale: Full name
+  Courriel: Email
+  Adresse e-mail: Email
+  Adresse email: Email
+  Adresse électronique: Email
+  Mél: Email
+  Téléphone: Phone
+  Tél: Phone
+  Portable: Phone
+  Mobile: Phone
+  Numéro de téléphone: Phone
+  Adresse: Preferred address
+  Adresse postale: Preferred address
+  Code postal: Postcode
+  CP: Postcode
+  Pays: Country
+  Nationalité: Nationality
+  Date de naissance: Date of birth
+  Date d'introduction: Date of introduction
+  Date de premier contact: Date of introduction
+  Date du contact: Date of introduction
+  Type de client: Type
+  Patrimoine: Est. AUM
+  Patrimoine estimé: Est. AUM
+  Encours estimé: Est. AUM
+  Actifs sous gestion: Est. AUM
+  Devise: Currency
+  Monnaie: Currency
+  Pays de domicile: Country of domicile
+  Email du conseiller: Relationship manager email
+  Source: Leadsource
+  Origine: Leadsource
+  Provenance: Leadsource
+  Frais initiaux: Est. initial fees
+  Remarques: Notes
+  Commentaires: Notes
+  Observations: Notes
+  Profession: Profession
+  Métier: Profession
+  Situation familiale: Marital status
+  État civil: Marital status
+  Situation matrimoniale: Marital status
+  Pays de naissance: Country of birth
+  Résidence fiscale: Tax residency
+  Numéro fiscal: Tax identification number
+  NIF: Tax identification number
+  Numéro d'identification fiscale: Tax identification number
+  Revenu annuel: Annual income
+  Revenus annuels: Annual income
+  Langues: Languages
+  Personnes à charge: Dependents
+  Enfants à charge: Dependents
+  Liquidités: Cash
+  Valeur immobilière: Property value
+  Patrimoine immobilier: Property value
+  Retraite: Pension value
+  Dépenses annuelles: Annual expenditure
+  Dettes: Other liabilities
+  Horizon de placement: Investment horizon
+  Horizon d'investissement: Investment horizon
+  Objectif: Primary goal
+  Objectif principal: Primary goal
+  Classification client: Client classification
+  Profil de risque: Risk appetite
+  Appétence au risque: Risk appetite
+  Contact préféré: Preferred contact
+  Moyen de contact préféré: Preferred contact
+  Frais: Fees
+  RGPD: Marketing opt-in
+  Consentement: Marketing opt-in
+  Consentement marketing: Marketing opt-in
+titles: [M, Mme, Mlle, Me, Monsieur, Madame, Mademoiselle, Maître, Docteur, Pr]   # removed from the start of a name
+name_parts:
+  title: [Civilité]
+  first: [Prénom, Prénoms]
+  last: [Nom, Nom de famille]
+value_maps:
+  Type:
+    personne physique: Individual
+    particulier: Individual
+    personne morale: Company
+    société: Company
+    entreprise: Company
+  Marital status:
+    célibataire: Single
+    marié: Married/Civil Partnership
+    mariée: Married/Civil Partnership
+    pacsé: Married/Civil Partnership
+    pacsée: Married/Civil Partnership
+    concubinage: Cohabiting
+    union libre: Cohabiting
+    séparé: Separated
+    séparée: Separated
+    divorcé: Divorced
+    divorcée: Divorced
+    veuf: Widowed
+    veuve: Widowed
+  Preferred contact:
+    téléphone: Phone
+    courriel: Email
+    courrier: Post
+    poste: Post
+  Reporting cadence:
+    mensuel: Monthly
+    trimestriel: Quarterly
+    semestriel: Semi-annually
+    annuel: Annually
+  Client classification:
+    client de détail: Retail
+    non professionnel: Retail
+    professionnel: Professional
+    client professionnel: Professional
+    contrepartie éligible: Eligible counterparty
+booleans:
+  true_values: ["oui", "vrai", "accepté", "consentement donné", "d'accord"]
+  false_values: ["non", "faux", "refusé", "pas de consentement"]
+  negative_words: [non, pas, aucun, aucune, refus, refusé, refusée, retiré]
+  positive_words: [consentement, accepte, accepté, autorise, accord]
+null_values: ["inconnu", "non renseigné", "nc", "n.c.", "à définir"]
+months: {janvier: January, février: February, mars: March, avril: April, mai: May, juin: June, juillet: July,
+         août: August, septembre: September, octobre: October, novembre: November, décembre: December,
+         janv: Jan, févr: Feb, avr: Apr, juil: Jul, sept: Sep, oct: Oct, nov: Nov, déc: Dec}
+leadsource:
+  map:
+    intermédiaire: Intermediary
+    conseiller: Intermediary
+    apporteur d'affaires: Intermediary
+    expert-comptable: Intermediary
+    avocat: Intermediary
+    notaire: Intermediary
+    banque: Intermediary
+    recommandation client: Client Referral
+    client existant: Client Referral
+    parrainage: Client Referral
+    bouche-à-oreille: Word of mouth
+    bouche à oreille: Word of mouth
+    réseau personnel: Word of mouth
+    événement: External Event
+    conférence: External Event
+    congrès: External Event
+    séminaire: External Event
+    dîner: External Event
+  event_keywords: [événement, evenement, conférence, conference, congrès, séminaire, dîner, rencontré]

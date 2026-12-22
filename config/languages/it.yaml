@@ -1,0 +1,158 @@
+# Italian. Merged into any profile that lists `it` under `languages:`.
+# Keys are matched without regard to case, accents, spaces or punctuation.
+column_aliases:
+  Nominativo: Full name
+  Nome e cognome: Full name
+  Nome completo: Full name
+  Cliente: Full name
+  Ragione sociale: Full name
+  Indirizzo mail: Email
+  Indirizzo email: Email
+  Indirizzo e-mail: Email
+  Posta elettronica: Email
+  Mail: Email
+  Telefono: Phone
+  Cellulare: Phone
+  Numero di telefono: Phone
+  Recapito telefonico: Phone
+  Indirizzo: Preferred address
+  CAP: Postcode
+  Codice postale: Postcode
+  Paese: Country
+  Nazione: Country
+  Nazionalità: Nationality
+  Cittadinanza: Nationality
+  Data di nascita: Date of birth
+  Data nascita: Date of birth
+  Data di introduzione: Date of introduction
+  Data primo contatto: Date of introduction
+  Data contatto: Date of introduction
+  Tipo: Type
+  Tipologia: Type
+  Tipo cliente: Type
+  Patrimonio: Est. AUM
+  Patrimonio stimato: Est. AUM
+  Masse stimate: Est. AUM
+  Valuta: Currency
+  Domicilio: Country of domicile
+  Paese di domicilio: Country of domicile
+  Email consulente: Relationship manager email
+  Email relationship manager: Relationship manager email
+  Fonte: Leadsource
+  Origine contatto: Leadsource
+  Provenienza: Leadsource
+  Commissioni iniziali: Est. initial fees
+  Note: Notes
+  Commenti: Notes
+  Osservazioni: Notes
+  Professione: Profession
+  Occupazione: Profession
+  Stato civile: Marital status
+  Luogo di nascita: Country of birth
+  Paese di nascita: Country of birth
+  Residenza fiscale: Tax residency
+  Codice fiscale: Tax identification number
+  Partita IVA: Tax identification number
+  Reddito annuo: Annual income
+  Reddito annuale: Annual income
+  Lingue: Languages
+  Lingua: Languages
+  Figli a carico: Dependents
+  Persone a carico: Dependents
+  Liquidità: Cash
+  Valore immobili: Property value
+  Patrimonio immobiliare: Property value
+  Pensione: Pension value
+  Spese annue: Annual expenditure
+  Passività: Other liabilities
+  Orizzonte temporale: Investment horizon
+  Orizzonte di investimento: Investment horizon
+  Obiettivo: Primary goal
+  Obiettivo principale: Primary goal
+  Classificazione cliente: Client classification
+  Classificazione MiFID: Client classification
+  Profilo di rischio: Risk appetite
+  Propensione al rischio: Risk appetite
+  Azioni: Equities
+  Obbligazioni: Fixed income
+  Contatto preferito: Preferred contact
+  Commissioni: Fees
+  GDPR: Marketing opt-in
+  Privacy: Marketing opt-in
+  Consenso: Marketing opt-in
+  Consenso privacy: Marketing opt-in
+  Consenso marketing: Marketing opt-in
+titles: [Sig, Sig.ra, Sigra, Signor, Signora, Dott, Dott.ssa, Dottssa, Avv, Ing, Arch, Rag, Geom, On]   # removed from the start of a name
+name_parts:
+  title: [Titolo]
+  first: [Nome]
+  middle: [Secondo nome]
+  last: [Cognome]
+value_maps:
+  Type:
+    persona fisica: Individual
+    privato: Individual
+    persona giuridica: Company
+    società: Company
+    azienda: Company
+  Marital status:
+    celibe: Single
+    nubile: Single
+    single: Single
+    coniugato: Married/Civil Partnership
+    coniugata: Married/Civil Partnership
+    sposato: Married/Civil Partnership
+    sposata: Married/Civil Partnership
+    unione civile: Married/Civil Partnership
+    convivente: Cohabiting
+    separato: Separated
+    separata: Separated
+    divorziato: Divorced
+    divorziata: Divorced
+    vedovo: Widowed
+    vedova: Widowed
+  Preferred contact:
+    telefono: Phone
+    cellulare: Phone
+    posta: Post
+    lettera: Post
+    posta elettronica: Email
+  Reporting cadence:
+    mensile: Monthly
+    trimestrale: Quarterly
+    semestrale: Semi-annually
+    annuale: Annually
+  Client classification:
+    al dettaglio: Retail
+    cliente al dettaglio: Retail
+    professionale: Professional
+    cliente professionale: Professional
+    controparte qualificata: Eligible counterparty
+booleans:
+  true_values: ["sì", "si", "vero", "consenso fornito", "consenso dato", "acconsento", "fornito il consenso"]
+  false_values: ["falso", "nessun consenso", "consenso negato", "non acconsento"]
+  negative_words: [non, nessun, nessuna, negato, negata, rifiutato, revocato]
+  positive_words: [consenso, acconsento, autorizzo, fornito]
+null_values: [nd, "n.d.", "non disponibile", "non noto", "sconosciuto", "da definire"]
+months: {gennaio: January, febbraio: February, marzo: March, aprile: April, maggio: May, giugno: June,
+         luglio: July, agosto: August, settembre: September, ottobre: October, novembre: November, dicembre: December,
+         gen: Jan, feb: Feb, mar: Mar, apr: Apr, mag: May, giu: Jun, lug: Jul, ago: Aug, set: Sep, ott: Oct, nov: Nov, dic: Dec}
+leadsource:
+  map:
+    intermediario: Intermediary
+    consulente: Intermediary
+    commercialista: Intermediary
+    avvocato: Intermediary
+    banca: Intermediary
+    segnalazione cliente: Client Referral
+    referenza cliente: Client Referral
+    cliente esistente: Client Referral
+    passaparola: Word of mouth
+    conoscenza personale: Word of mouth
+    rete personale: Word of mouth
+    evento: External Event
+    conferenza: External Event
+    convegno: External Event
+    seminario: External Event
+    cena: External Event
+  event_keywords: [evento, conferenza, convegno, seminario, cena, incontrato]

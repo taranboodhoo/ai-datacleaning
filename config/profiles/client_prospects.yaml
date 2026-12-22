@@ -1,0 +1,432 @@
+# Source profile: any client's prospect spreadsheet -> WealthAI prospect import format.
+#
+# This is the default profile for messy client files (no particular CRM).
+# Anything a rule cannot decide is flagged in the review screen instead of guessed.
+# Columns that do not exist in the template are kept, under their own name,
+# after the 70 template columns.
+
+name: Client prospects (any spreadsheet)
+description: Generic client prospect list in CSV/Excel; headers matched to the WealthAI template
+template: templates/prospect_import_template.csv
+# Headers and values in these languages are understood (config/languages/<code>.yaml)
+languages: [it, fr, nl]
+# Platform database field and limits for each column (built from the data model workbook)
+data_model: data_model/prospect_import.yaml
+
+# --- 1. Column mapping ------------------------------------------------------
+# Matching ignores case, spaces and punctuation ("E-mail address" = "email address").
+# Order: exact template name -> alias below -> fuzzy match -> AI suggestion (if on) -> extra column.
+column_aliases:
+  # identity
+  Name: Full name
+  Client name: Full name
+  Client: Full name
+  Prospect: Full name
+  Prospect name: Full name
+  Contact name: Full name
+  Customer name: Full name
+  Account name: Full name
+  Entity name: Full name
+  Company name: Full name
+  E-mail: Email
+  Email address: Email
+  E-mail address: Email
+  Email ID: Email
+  Mail: Email
+  Primary email: Email
+  Telephone: Phone
+  Tel: Phone
+  Phone number: Phone
+  Mobile: Phone
+  Mobile number: Phone
+  Mob: Phone
+  Cell: Phone
+  Contact number: Phone
+  Primary phone: Phone
+  Address: Preferred address
+  Home address: Preferred address
+  Address line 1: Preferred address
+  Street: Preferred address
+  Postal code: Postcode
+  Post code: Postcode
+  Zip: Postcode
+  Zip code: Postcode
+  Country of residence: Country
+  Residence: Country
+  Residence country: Country
+  Citizenship: Nationality
+  DOB: Date of birth
+  D.O.B: Date of birth
+  Birth date: Date of birth
+  Birthday: Date of birth
+  Date introduced: Date of introduction
+  Introduction date: Date of introduction
+  Intro date: Date of introduction
+  Date added: Date of introduction
+  Created: Date of introduction
+  Created date: Date of introduction
+  Date created: Date of introduction
+  Client type: Type
+  Prospect type: Type
+  Entity type: Type
+  Individual/Company: Type
+  # money
+  AUM: Est. AUM
+  Estimated AUM: Est. AUM
+  Assets: Est. AUM
+  Assets under management: Est. AUM
+  Investable assets: Est. AUM
+  Potential AUM: Est. AUM
+  Wealth: Est. AUM
+  Net worth: Est. AUM
+  Ccy: Currency
+  AUM currency: Currency
+  Domicile country: Country of domicile
+  RM email: Relationship manager email
+  Adviser email: Relationship manager email
+  Advisor email: Relationship manager email
+  Account manager email: Relationship manager email
+  Lead source: Leadsource
+  Source: Leadsource
+  Lead: Leadsource
+  Lead origin: Leadsource
+  Referral source: Leadsource
+  How did you hear about us: Leadsource
+  Channel: Leadsource
+  Initial fees: Est. initial fees
+  Estimated initial fees: Est. initial fees
+  Fee currency: Initial fees currency
+  Comments: Notes
+  Comment: Notes
+  Remarks: Notes
+  Description: Notes
+  Occupation: Profession
+  Job title: Profession
+  Job: Profession
+  Marital: Marital status
+  Civil status: Marital status
+  Place of birth: Country of birth
+  Birth country: Country of birth
+  Tax resident: Tax residency
+  Tax residence: Tax residency
+  TIN: Tax identification number
+  Tax ID: Tax identification number
+  NI number: Tax identification number
+  National insurance number: Tax identification number
+  Income: Annual income
+  Salary: Annual income
+  Gross income: Annual income
+  Net income: Annual income after tax
+  Language: Languages
+  Second home: Secondary residences
+  Children: Dependents
+  Number of dependents: Dependents
+  Dependants: Dependents
+  Cash holdings: Cash
+  Property: Property value
+  Real estate: Property value
+  Pension: Pension value
+  Pensions: Pension value
+  Expenditure: Annual expenditure
+  Annual spend: Annual expenditure
+  Liabilities: Other liabilities
+  Debt: Other liabilities
+  Time horizon: Investment horizon
+  Horizon: Investment horizon
+  Goal: Primary goal
+  Objective: Primary goal
+  Investment objective: Primary goal
+  Classification: Client classification
+  MiFID classification: Client classification
+  Service type: Service types
+  Risk: Risk appetite
+  Risk score: Risk appetite
+  Risk profile: Risk appetite
+  Risk tolerance: Risk appetite
+  Risk level: Risk appetite
+  Equity: Equities
+  Equity allocation: Equities
+  Bonds: Fixed income
+  Alternative investments: Alternatives
+  Cash %: Cash allocation
+  Contact preference: Preferred contact
+  Preferred contact method: Preferred contact
+  Fee: Fees
+  Management fee: Fees
+  AMC: Fees
+  Marketing consent: Marketing opt-in
+  Marketing: Marketing opt-in
+  Opt-in: Marketing opt-in
+  Opt in: Marketing opt-in
+  Consent to marketing: Marketing opt-in
+  GDPR consent: Marketing opt-in
+fuzzy_match_threshold: 0.88
+
+# First name / Surname in separate columns -> Full name
+name_parts:
+  title: [Title, Salutation]
+  first: [First name, Firstname, Forename, Forenames, Given name, First]
+  middle: [Middle name, Middle names, Middle]
+  last: [Surname, Last name, Lastname, Family name, Last]
+
+# Notes / comments packed as "Key: value | Key: value" -> one column per key.
+#   Labels matching a template column ("Occupation: Doctor" -> Profession) fill that column
+#   (never overwriting a value the file already has); every other label becomes a new column.
+#   Labels are matched like headers: exact -> alias -> fuzzy -> AI suggestion (if AI is on).
+notes:
+  column: Notes
+  separator: auto          # |, ; or new line, whichever the text uses
+  auto_detect: true        # only split text with at least two "Label: value" parts
+  map_keys: true
+  null_values: [Unknown, TBC, TBA, n/a, N/A, na, "-", none, not known]
+  keep_in_notes: remainder # Notes keeps only text that was not "Label: value"
+
+# --- 2. Values that mean "no data" --------------------------------------------
+null_values: [n/a, na, "-", "--", tbc, tba, unknown, none, "null", "?", not known, not applicable]
+
+# --- 3. Formats ----------------------------------------------------------------
+date_columns: [Date of birth, Date of introduction]
+date_output_format: "%Y-%m-%d"
+# Dates where both parts are 12 or less (04/05/2025) are ambiguous. infer: use the order shown by the column's
+# other dates in this upload (at least 3 agreeing, none disagreeing), else flag. dmy / mdy: fixed order.
+date_order: infer
+dob_columns: [Date of birth]     # two-digit years here are also checked for age (110 at most)
+
+numeric_columns:
+  - Est. AUM
+  - Est. initial fees
+  - Annual income
+  - Dependents
+  - Annual income after tax
+  - Cash
+  - Property value
+  - Pension value
+  - Other investments
+  - Annual expenditure
+  - Other liabilities
+  - Annual income requirement
+  - Risk appetite
+percent_columns: [Income bias, Equities, Fixed income, Alternatives, Cash allocation, Rebalance band, Fees]
+# Liquidity floor is stored as months (client_relationships.extensions.operational.liquidity_floor_months)
+months_columns: [Liquidity floor]
+allocation_columns: [Equities, Fixed income, Alternatives, Cash allocation]   # should add up to 100
+zero_means_blank: [Est. AUM]
+
+# "$3m" with a blank currency column -> USD
+currency_from_amount:
+  Est. AUM: Currency
+  Est. initial fees: Initial fees currency
+upper_case_columns: [Currency, Initial fees currency, Investment currency]
+
+clean_email: true
+
+phone:
+  columns: [Phone]
+  # The country comes from the number's own +prefix, else from this column (no default country)
+  region_column: Country
+  prefix: "'"                    # the sample template writes phones as '+44 ... so Excel keeps them as text
+
+booleans:
+  columns: [No prior experience, ESG screened universe, Exclude tobacco, Exclude fossil fuels,
+            Exclude weapons, Succession plan, Philanthropy interest, Marketing opt-in]
+  true_values: ["true", "yes", "y", "1", "x", "✓", "opted in", "opt in"]
+  false_values: ["false", "no", "n", "0", "opted out", "opt out"]
+  # For longer consent sentences: a negative word means no, otherwise a positive word means yes
+  negative_words: [no, not, none, out, refused, declined, withdrawn, unsubscribed]
+  positive_words: [consent, consented, agreed, agree, opted, subscribed]
+
+country_columns: [Country, Nationality, Country of domicile, Country of birth, Tax residency, Secondary residences]
+country_map:
+  UK: United Kingdom
+  U.K.: United Kingdom
+  GB: United Kingdom
+  Great Britain: United Kingdom
+  Britain: United Kingdom
+  England: United Kingdom
+  Scotland: United Kingdom
+  Wales: United Kingdom
+  Northern Ireland: United Kingdom
+  US: United States
+  USA: United States
+  U.S.A.: United States
+  United States of America: United States
+  America: United States
+  UAE: United Arab Emirates
+  U.A.E.: United Arab Emirates
+  Dubai: United Arab Emirates
+  KSA: Saudi Arabia
+  HK: Hong Kong
+  SG: Singapore
+  CH: Switzerland
+  Holland: Netherlands
+  The Netherlands: Netherlands
+  Republic of Ireland: Ireland
+  Eire: Ireland
+
+# --- 4. Value standardisation ------------------------------------------------
+# --- platform formats, from the data model ---------------------------------------------------
+iso2_columns: [Domicile]               # the template writes Domicile as a 2-letter code (GB)
+slug_columns:
+  Tax country:                         # tax_countries.slug
+    map: {england: england_wales_ni, wales: england_wales_ni, northern ireland: england_wales_ni,
+          england and wales: england_wales_ni, "england & wales": england_wales_ni, ruk: england_wales_ni,
+          uk: england_wales_ni, united kingdom: england_wales_ni, scotland: scotland, scottish: scotland}
+    known: [england_wales_ni, scotland]
+  Tax band:                            # tax_bands.slug
+    map: {basic: basic_rate, higher: higher_rate, additional: additional_rate, starter: starter_rate,
+          intermediate: intermediate_rate, advanced: advanced_rate, top: top_rate,
+          "20%": basic_rate, "40%": higher_rate, "45%": additional_rate,
+          basic rate taxpayer: basic_rate, higher rate taxpayer: higher_rate, additional rate taxpayer: additional_rate}
+    known: [starter_rate, basic_rate, intermediate_rate, higher_rate, advanced_rate, additional_rate, top_rate]
+list_columns:                          # JSON lists in the platform; separator as in the sample template
+  Languages: {separator: ", "}
+  Secondary residences: {separator: ","}
+  Impact themes: {separator: ","}
+  Excluded sectors: {separator: ","}
+  Preferred jurisdictions: {separator: ","}
+  Avoid jurisdictions: {separator: ","}
+  Service types:
+    separator: ","
+    map: {discretionary: Discretionary, dfm: Discretionary, advisory: Advisory, advice: Advisory,
+          execution only: Execution-only, execution-only: Execution-only, exec only: Execution-only,
+          execution: Execution-only}
+    known: [Discretionary, Advisory, Execution-only]
+
+value_maps:
+  Client classification:
+    retail: Retail
+    retail client: Retail
+    professional: Professional
+    professional client: Professional
+    elective professional: Professional
+    per se professional: Professional
+    pro: Professional
+    eligible counterparty: Eligible counterparty
+    ecp: Eligible counterparty
+  Type:
+    Individual: Individual
+    Person: Individual
+    Private: Individual
+    Private individual: Individual
+    Private client: Individual
+    Client: Individual
+    Indv: Individual
+    Ind: Individual
+    Company: Company
+    Corporate: Company
+    Corporation: Company
+    Entity: Company
+    Business: Company
+    Organisation: Company
+    Organization: Company
+    Institution: Company
+    Ltd: Company
+    Limited company: Company
+    LLP: Company
+  Marital status:
+    Married: Married/Civil Partnership
+    Civil partnership: Married/Civil Partnership
+    Civil partner: Married/Civil Partnership
+    Married/Civil Partnership: Married/Civil Partnership
+    Single: Single
+    Divorced: Divorced
+    Widowed: Widowed
+    Widow: Widowed
+    Widower: Widowed
+    Separated: Separated
+    Cohabiting: Cohabiting
+  Preferred contact:
+    email: Email
+    e-mail: Email
+    phone: Phone
+    telephone: Phone
+    call: Phone
+    mobile: Phone
+    post: Post
+    letter: Post
+  Reporting cadence:
+    monthly: Monthly
+    quarterly: Quarterly
+    annually: Annually
+    annual: Annually
+    yearly: Annually
+    semi-annually: Semi-annually
+    half-yearly: Semi-annually
+
+# Type missing: name ending in Ltd/Limited/Holdings etc. -> Company, otherwise Individual
+infer_type:
+  company_markers: [Ltd, Limited, LLP, LLC, PLC, Inc, Incorporated, Corp, Corporation, Holdings,
+                    Group, GmbH, AG, SA, BV, NV, Pte, FZE, FZCO, Partners, Foundation, Trust, Family Office]
+  otherwise: Individual
+
+default_values:
+  Currency: GBP
+  Initial fees currency: GBP
+
+# --- 5. Lead source --------------------------------------------------------------
+# The client's original wording is kept in "Original lead source".
+# A value not in the map is an error until someone adds it here (or AI suggests one, if turned on).
+leadsource:
+  column: Leadsource
+  original_column: Original lead source
+  keep_original: when_changed   # drop the column when no lead source was changed
+  allowed: [Intermediary, Client Referral, Word of mouth, External Event]
+  map:
+    intermediary: Intermediary
+    introducer: Intermediary
+    ifa: Intermediary
+    adviser: Intermediary
+    advisor: Intermediary
+    financial adviser: Intermediary
+    accountant: Intermediary
+    lawyer: Intermediary
+    solicitor: Intermediary
+    private bank: Intermediary
+    bank referral: Intermediary
+    professional referral: Intermediary
+    partner: Intermediary
+    client referral: Client Referral
+    referral: Client Referral
+    referral from client: Client Referral
+    referred by client: Client Referral
+    client: Client Referral
+    word of mouth: Word of mouth
+    wom: Word of mouth
+    personal network: Word of mouth
+    personal contact: Word of mouth
+    network: Word of mouth
+    friend: Word of mouth
+    family: Word of mouth
+    recommendation: Word of mouth
+    external event: External Event
+    event: External Event
+    seminar: External Event
+    conference: External Event
+    webinar: External Event
+    roadshow: External Event
+    dinner: External Event
+
+# --- 6. Names -------------------------------------------------------------------
+names:
+  column: Full name
+  fix_case: true          # JOHN SMITH -> John Smith (mixed-case names are left as typed)
+  placeholder_tokens: [Unknown, TBC, TBA, N/A, n/a]
+  titles: [Mr, Mrs, Ms, Miss, Mx, Dr, Prof, Sir, Dame, Lord, Lady, Rev, Sheikh, HH, HE]
+  # A missing or placeholder name is left blank and reported; no name is ever made up
+
+# --- 7. Duplicates -------------------------------------------------------------
+# Rows are never merged and no gaps are filled from another row. Possible duplicates are grouped and flagged:
+# same email, same name and date of birth, same name, exact repeat.
+
+# --- 8. Validation --------------------------------------------------------------
+required_columns: [Full name, Type]
+# Missing required data is left blank with a "Required data missing" message.
+#   warning -> import can go ahead (default)   error -> import blocked until filled
+missing_required: warning
+recommended_columns: [Date of introduction]
+allowed_values:
+  Type: [Individual, Company]
+  Client classification: [Retail, Professional, Eligible counterparty]
+  Currency: [GBP, USD, EUR, CHF, AED, SGD, HKD, JPY, CAD, AUD, NZD, ZAR, INR, SAR, QAR, KWD, BHD, SEK, NOK, DKK, CNY, ILS]
+  Initial fees currency: [GBP, USD, EUR, CHF, AED, SGD, HKD, JPY, CAD, AUD, NZD, ZAR, INR, SAR, QAR, KWD, BHD, SEK, NOK, DKK, CNY, ILS]
+  Investment currency: [GBP, USD, EUR, CHF, AED, SGD, HKD, JPY, CAD, AUD, NZD, ZAR, INR, SAR, QAR, KWD, BHD, SEK, NOK, DKK, CNY, ILS]

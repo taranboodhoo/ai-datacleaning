@@ -1,0 +1,133 @@
+# Dutch. Merged into any profile that lists `nl` under `languages:`.
+column_aliases:
+  Naam: Full name
+  Volledige naam: Full name
+  Klantnaam: Full name
+  Bedrijfsnaam: Full name
+  E-mailadres: Email
+  Emailadres: Email
+  Mailadres: Email
+  Telefoon: Phone
+  Telefoonnummer: Phone
+  Mobiel: Phone
+  Mobiel nummer: Phone
+  GSM: Phone
+  Adres: Preferred address
+  Straat: Preferred address
+  Woonadres: Preferred address
+  Postcode: Postcode
+  Land: Country
+  Nationaliteit: Nationality
+  Geboortedatum: Date of birth
+  Datum introductie: Date of introduction
+  Datum eerste contact: Date of introduction
+  Soort klant: Type
+  Klanttype: Type
+  Vermogen: Est. AUM
+  Geschat vermogen: Est. AUM
+  Belegbaar vermogen: Est. AUM
+  Munteenheid: Currency
+  Domicilie: Country of domicile
+  E-mail adviseur: Relationship manager email
+  Bron: Leadsource
+  Herkomst: Leadsource
+  Leadbron: Leadsource
+  Initiële kosten: Est. initial fees
+  Opmerkingen: Notes
+  Notities: Notes
+  Toelichting: Notes
+  Beroep: Profession
+  Burgerlijke staat: Marital status
+  Geboorteland: Country of birth
+  Fiscale woonplaats: Tax residency
+  Fiscaal inwonerschap: Tax residency
+  BSN: Tax identification number
+  Fiscaal nummer: Tax identification number
+  Jaarinkomen: Annual income
+  Talen: Languages
+  Kinderen ten laste: Dependents
+  Personen ten laste: Dependents
+  Liquide middelen: Cash
+  Spaargeld: Cash
+  Waarde onroerend goed: Property value
+  Woningwaarde: Property value
+  Pensioen: Pension value
+  Jaarlijkse uitgaven: Annual expenditure
+  Schulden: Other liabilities
+  Beleggingshorizon: Investment horizon
+  Doel: Primary goal
+  Hoofddoel: Primary goal
+  Klantclassificatie: Client classification
+  Risicoprofiel: Risk appetite
+  Risicobereidheid: Risk appetite
+  Aandelen: Equities
+  Obligaties: Fixed income
+  Voorkeur contact: Preferred contact
+  Kosten: Fees
+  AVG: Marketing opt-in
+  Toestemming: Marketing opt-in
+  Toestemming marketing: Marketing opt-in
+titles: [Dhr, Mevr, Mw, Mej, Drs, Ir, Ing, Mr, De heer, Mevrouw]   # removed from the start of a name
+name_parts:
+  title: [Aanhef]
+  first: [Voornaam, Voornamen, Roepnaam]
+  middle: [Tussenvoegsel, Tussenvoegsels]
+  last: [Achternaam, Familienaam]
+value_maps:
+  Type:
+    natuurlijk persoon: Individual
+    particulier: Individual
+    rechtspersoon: Company
+    bedrijf: Company
+    onderneming: Company
+  Marital status:
+    ongehuwd: Single
+    alleenstaand: Single
+    gehuwd: Married/Civil Partnership
+    getrouwd: Married/Civil Partnership
+    geregistreerd partnerschap: Married/Civil Partnership
+    samenwonend: Cohabiting
+    gescheiden: Divorced
+    weduwe: Widowed
+    weduwnaar: Widowed
+  Preferred contact:
+    telefoon: Phone
+    post: Post
+  Reporting cadence:
+    maandelijks: Monthly
+    per kwartaal: Quarterly
+    halfjaarlijks: Semi-annually
+    jaarlijks: Annually
+  Client classification:
+    niet-professionele belegger: Retail
+    particuliere belegger: Retail
+    professionele belegger: Professional
+    in aanmerking komende tegenpartij: Eligible counterparty
+booleans:
+  true_values: ["ja", "waar", "akkoord", "toestemming gegeven"]
+  false_values: ["nee", "onwaar", "geen toestemming"]
+  negative_words: [nee, niet, geen, geweigerd, ingetrokken]
+  positive_words: [toestemming, akkoord, ja]
+null_values: ["onbekend", "nvt", "n.v.t.", "niet bekend"]
+months: {januari: January, februari: February, maart: March, april: April, mei: May, juni: June, juli: July,
+         augustus: August, september: September, oktober: October, november: November, december: December,
+         mrt: Mar, okt: Oct}
+leadsource:
+  map:
+    tussenpersoon: Intermediary
+    adviseur: Intermediary
+    accountant: Intermediary
+    notaris: Intermediary
+    advocaat: Intermediary
+    bank: Intermediary
+    doorverwijzing klant: Client Referral
+    aanbeveling klant: Client Referral
+    bestaande klant: Client Referral
+    mond-tot-mondreclame: Word of mouth
+    via via: Word of mouth
+    persoonlijk netwerk: Word of mouth
+    evenement: External Event
+    congres: External Event
+    seminar: External Event
+    diner: External Event
+  event_keywords: [evenement, congres, seminar, diner, ontmoet]

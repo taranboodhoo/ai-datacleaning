@@ -1,0 +1,332 @@
+# Where each prospect import column lands in the WealthAI database, and the limits the cleaned file must meet.
+# Built from the data model workbook. 'confirm' marks a mapping the workbook does not settle.
+# Limits used by the cleaner: max_length, numeric [precision, scale], smallint, min, max.
+source: Data_Model_Documentation_v2.xlsx (Entity Catalog + Field Dictionary, last updated 2 December 2026)
+extra_columns_destination: parties.protected_payload.crm_unmapped (source fields with no dedicated column), or an org custom field (party_custom_field_definitions
+  -> client_relationships.extensions.custom_fields)
+columns:
+  Full name:
+    meaning: The prospect's full name, or the company name for a company.
+    platform_field: parties.display_name (+ protected_payload.forename / surname for individuals)
+    db_type: text
+  Email:
+    meaning: The prospect's email address.
+    platform_field: parties.protected_payload.contact_email
+    db_type: text (encrypted)
+  Phone:
+    meaning: The prospect's phone number, in international format.
+    platform_field: parties.protected_payload.contact_phone
+    db_type: text (encrypted)
+  Preferred address:
+    meaning: Street address the prospect prefers to be contacted at.
+    platform_field: parties.protected_payload.address_line1
+    db_type: text (encrypted)
+  Postcode:
+    meaning: Postcode or ZIP code of the preferred address.
+    platform_field: parties.protected_payload.postcode
+    db_type: text (encrypted)
+  Country:
+    meaning: Country of the preferred address.
+    platform_field: parties.country_iso2
+    db_type: char(2), ISO country code
+    confirm: Data model has one residence/domicile country code; check whether Country or Country of domicile feeds it.
+  Nationality:
+    meaning: The prospect's nationality.
+    platform_field: parties.nationality
+    db_type: JSON list
+  Date of birth:
+    meaning: Date of birth of an individual.
+    platform_field: parties.protected_payload.date_of_birth
+    db_type: ISO date (encrypted)
+  Date of introduction:
+    meaning: The date the prospect was introduced to the firm.
+    platform_field: client_relationships.date_of_introduction
+    db_type: date
+  Type:
+    meaning: Whether the prospect is a person (Individual) or an organisation (Company).
+    platform_field: parties.party_kind + entity_subtype
+    db_type: varchar(16) / varchar(32)
+    note: Data model also has Trust, Charity and Family office; the import template only takes Individual or Company.
+  Est. AUM:
+    meaning: 'Estimated assets under management: the amount the prospect might invest with the firm.'
+    platform_field: party_commercials.estimated_aum
+    db_type: numeric(16,2)
+    numeric:
+    - 16
+    - 2
+  Currency:
+    meaning: Currency of the Est. AUM figure.
+    platform_field: party_commercials.aum_currency
+    db_type: char(3)
+    max_length: 3
+  Country of domicile:
+    meaning: Country where the prospect is legally domiciled (their permanent home for law and tax).
+    platform_field: parties.country_iso2 or protected_payload.domicile
+    db_type: char(2) / text
+    confirm: See Country.
+  Relationship manager email:
+    meaning: Email of the firm's relationship manager for this prospect; must belong to an existing platform user.
+    platform_field: client_relationships.adviser_user_id
+    db_type: integer (staff user, matched by email)
+    note: Must be the email of an existing platform user.
+  Leadsource:
+    meaning: How the prospect came to the firm. Must be one of four fixed categories.
+    platform_field: client_relationships.lead_source
+    db_type: varchar(64); org-editable dropdown (leadSource)
+    max_length: 64
+  Est. initial fees:
+    meaning: Estimated one-off fees the firm expects to earn at the start.
+    platform_field: party_commercials.estimated_initial_fees
+    db_type: numeric(14,2)
+    numeric:
+    - 14
+    - 2
+  Initial fees currency:
+    meaning: Currency of Est. initial fees.
+    platform_field: party_commercials.fees_currency
+    db_type: char(3)
+    max_length: 3
+  Notes:
+    meaning: 'Free-text notes. Labelled parts such as ''Occupation: …'' or ''Hobby: …'' are moved to their own columns; the rest stays
+      here.'
+    platform_field: parties.protected_payload.notes
+    db_type: text (encrypted)
+  Profession:
+    meaning: The prospect's job or business.
+    platform_field: parties.profession_label
+    db_type: text
+  Marital status:
+    meaning: Marital or partnership status.
+    platform_field: parties.protected_payload.marital_status
+    db_type: text (encrypted); org-editable dropdown (maritalStatus)
+  Country of birth:
+    meaning: Country where the prospect was born.
+    platform_field: parties.country_of_birth_iso2
+    db_type: char(2), ISO country code
+  Tax residency:
+    meaning: Country where the prospect is resident for tax.
+    platform_field: parties.protected_payload.tax_residency
+    db_type: text (encrypted)
+  Tax country:
+    meaning: Tax jurisdiction used for UK income tax rules, as a slug from the platform's tax_countries list (e.g. england_wales_ni,
+      scotland).
+    platform_field: parties.protected_payload.tax_country
+    db_type: varchar(32) slug from tax_countries (e.g. england_wales_ni, scotland)
+    max_length: 32
+  Domicile:
+    meaning: Declared domicile for legal and tax purposes, as a 2-letter country code (e.g. GB).
+    platform_field: parties.protected_payload.domicile
+    db_type: text (encrypted); the template uses a 2-letter ISO code
+    max_length: 2
+  Tax band:
+    meaning: Income tax band, as a slug from the platform's tax_bands list (e.g. basic_rate, higher_rate, additional_rate).
+    platform_field: party_financial_info.tax_band
+    db_type: varchar(32) slug from tax_bands (e.g. basic_rate, higher_rate)
+    max_length: 32
+  Tax identification number:
+    meaning: 'Tax ID (e.g. UK National Insurance or UTR number). Sensitive: never sent to AI.'
+    platform_field: parties.protected_payload.tax_id (+ party_identifiers, scheme tax_id)
+    db_type: text (encrypted)
+  Annual income:
+    meaning: Gross yearly income, before tax.
+    platform_field: party_financial_info.protected_payload.annual_income_amount
+    db_type: number (encrypted)
+  Languages:
+    meaning: Languages the prospect speaks, comma-separated.
+    platform_field: parties.protected_payload.languages
+    db_type: JSON list (encrypted)
+  Secondary residences:
+    meaning: Countries of any other homes the prospect owns or uses.
+    platform_field: parties.protected_payload.secondary_residences
+    db_type: JSON list (encrypted)
+  Dependents:
+    meaning: Number of people financially dependent on the prospect.
+    platform_field: parties.dependents_count
+    db_type: smallint
+    smallint: true
+    min: 0
+  Annual income after tax:
+    meaning: Yearly income after tax.
+    platform_field: party_financial_info.protected_payload.annual_income_after_tax
+    db_type: number (encrypted)
+  Cash:
+    meaning: Cash and savings held (a total amount).
+    platform_field: party_financial_info.protected_payload.cash
+    db_type: number (encrypted)
+  Property value:
+    meaning: Total value of property owned.
+    platform_field: party_financial_info.protected_payload.total_property_value
+    db_type: number (encrypted)
+  Pension value:
+    meaning: Total value of pensions.
+    platform_field: party_financial_info.protected_payload.self_declared_pension_value
+    db_type: number (encrypted)
+  Other investments:
+    meaning: Value of investments held elsewhere.
+    platform_field: party_financial_info.protected_payload.other_investments_value
+    db_type: number (encrypted)
+  Annual expenditure:
+    meaning: Yearly living costs and spending.
+    platform_field: party_financial_info.protected_payload.annual_expenditure
+    db_type: number (encrypted)
+  Other liabilities:
+    meaning: Debts and obligations not captured elsewhere, as a total amount.
+    platform_field: party_financial_info.protected_payload.other_liabilities
+    db_type: number (encrypted)
+  Purpose:
+    meaning: What the prospect wants the money to do, in a short phrase.
+    platform_field: client_relationships.account_purpose
+    db_type: text
+  Investment horizon:
+    meaning: 'How long the money will stay invested (sample: 10-20 years).'
+    platform_field: client_relationships.horizon
+    db_type: varchar(32); org-editable dropdown (investmentHorizon)
+    max_length: 32
+  Withdrawal timeframe:
+    meaning: 'When the prospect expects to start taking money out (sample: 8+ years).'
+    platform_field: party_suitability_info.protected_payload.questionnaire.time_to_first_major_withdrawal
+    db_type: text; org-editable dropdown (withdrawalTimeframe)
+  Liquidity needs:
+    meaning: 'How easily the prospect needs to reach their money (suitability questionnaire; sample: Medium).'
+    platform_field: party_suitability_info.protected_payload.questionnaire.liquidity_needs
+    db_type: text; org-editable dropdown (liquidityNeeds)
+  Primary goal:
+    meaning: 'The main investment goal (sample: Capital growth).'
+    platform_field: (not found in the data model)
+    db_type: ''
+    confirm: No matching field in the Field Dictionary.
+  Client classification:
+    meaning: 'Regulatory (MiFID) client category: Retail, Professional or Eligible counterparty.'
+    platform_field: party_suitability_info.client_classification_key
+    db_type: 'varchar(32): retail, professional, eligible counterparty'
+    max_length: 32
+  Service types:
+    meaning: Services wanted, comma-separated, e.g. Discretionary, Advisory, Execution-only.
+    platform_field: client_relationships.service_types
+    db_type: JSON list; org-editable dropdown (serviceTypes)
+  Annual income requirement:
+    meaning: Yearly income the prospect needs the portfolio to produce.
+    platform_field: party_financial_info.protected_payload.annual_income_requirement
+    db_type: number (encrypted)
+  Investment currency:
+    meaning: Currency the portfolio will be invested in.
+    platform_field: (not found in the data model)
+    db_type: 3-letter code
+    max_length: 3
+    confirm: No matching field in the Field Dictionary.
+  Risk appetite:
+    meaning: The prospect's overall risk appetite score (whole number; sample 6). The scale is not documented.
+    platform_field: client_relationships.risk_appetite_score
+    db_type: smallint
+    smallint: true
+    min: 0
+    confirm: The scale is not documented (sample value 6).
+  Income bias:
+    meaning: 'Preference between income and growth (suitability questionnaire), as a percent towards income (sample: 40).'
+    platform_field: party_suitability_info.protected_payload.questionnaire.income_growth_bias
+    db_type: number (encrypted)
+    min: 0
+    max: 100
+  No prior experience:
+    meaning: Yes if the prospect has never invested before.
+    platform_field: client_relationships.kne_no_experience
+    db_type: boolean
+  Equities:
+    meaning: Target share of the portfolio in shares, as a percent.
+    platform_field: party_suitability_info.protected_payload.target_allocation.equities
+    db_type: percent
+    min: 0
+    max: 100
+  Fixed income:
+    meaning: Target share in bonds, as a percent.
+    platform_field: party_suitability_info.protected_payload.target_allocation.fixed_income
+    db_type: percent
+    min: 0
+    max: 100
+  Alternatives:
+    meaning: Target share in alternative investments, as a percent.
+    platform_field: party_suitability_info.protected_payload.target_allocation.alternatives
+    db_type: percent
+    min: 0
+    max: 100
+  Cash allocation:
+    meaning: Target share held in cash, as a percent.
+    platform_field: party_suitability_info.protected_payload.target_allocation.cash
+    db_type: percent
+    min: 0
+    max: 100
+  ESG priority:
+    meaning: 'How important ESG (environmental, social, governance) is to the prospect (sample: Moderate).'
+    platform_field: party_suitability_info.protected_payload.esg.priority
+    db_type: text (encrypted)
+  Impact themes:
+    meaning: 'Causes the prospect wants to back, comma-separated (sample: Clean energy,Education).'
+    platform_field: party_preferences
+    db_type: preference records
+  Excluded sectors:
+    meaning: Sectors the prospect does not want to invest in, comma-separated.
+    platform_field: party_preferences
+    db_type: preference records (ethical exclusions)
+  ESG screened universe:
+    meaning: Yes if investments must come only from an ESG-screened list.
+    platform_field: party_suitability_info.protected_payload.esg.screened_universe
+    db_type: boolean
+  Exclude tobacco:
+    meaning: Yes if tobacco companies are excluded.
+    platform_field: party_preferences
+    db_type: preference record (hard exclusion)
+  Exclude fossil fuels:
+    meaning: Yes if fossil fuel companies are excluded.
+    platform_field: party_preferences
+    db_type: preference record (hard exclusion)
+  Exclude weapons:
+    meaning: Yes if weapons and defence companies are excluded.
+    platform_field: party_preferences
+    db_type: preference record (hard exclusion)
+  Preferred jurisdictions:
+    meaning: Countries the prospect wants to invest in, comma-separated.
+    platform_field: party_preferences
+    db_type: preference records
+  Avoid jurisdictions:
+    meaning: Countries the prospect wants to avoid, comma-separated.
+    platform_field: party_preferences
+    db_type: preference records
+  Succession plan:
+    meaning: Yes if the prospect has a succession or inheritance plan.
+    platform_field: party_suitability_info.protected_payload.questionnaire.succession_plan_in_place
+    db_type: boolean
+  Philanthropy interest:
+    meaning: Yes if the prospect is interested in charitable giving.
+    platform_field: party_suitability_info.protected_payload.questionnaire.philanthropy_interest
+    db_type: boolean
+  Rebalance band:
+    meaning: How far, in percentage points, an allocation may drift before the portfolio is rebalanced.
+    platform_field: client_relationships.extensions.operational.rebalance_band_percent
+    db_type: percent
+    min: 0
+    max: 100
+  Liquidity floor:
+    meaning: 'Minimum number of MONTHS of spending to keep in easily available funds (sample: 8 = 8 months).'
+    platform_field: client_relationships.extensions.operational.liquidity_floor_months
+    db_type: number of months
+    min: 0
+  Reporting cadence:
+    meaning: How often the prospect wants reports.
+    platform_field: client_relationships.reporting_cadence
+    db_type: varchar(24)
+    max_length: 24
+  Preferred contact:
+    meaning: How the prospect prefers to be contacted.
+    platform_field: parties.protected_payload.preferred_contact_method
+    db_type: 'text (encrypted): email, phone or post'
+  Fees:
+    meaning: 'Ongoing annual fee rate, as a percent (sample: 0.75).'
+    platform_field: (not found in the data model)
+    db_type: percent
+    min: 0
+    max: 100
+    confirm: No ongoing-fee field in the Field Dictionary; party_commercials only has general_fees_note (text).
+  Marketing opt-in:
+    meaning: Yes if the prospect agreed to receive marketing.
+    platform_field: client_relationships.marketing_opt_in
+    db_type: boolean

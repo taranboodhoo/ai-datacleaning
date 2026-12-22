@@ -1,0 +1,11 @@
+jobs/
+imports/
+output/
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+.venv/
+config/learned/
+.DS_Store
+.claude/
